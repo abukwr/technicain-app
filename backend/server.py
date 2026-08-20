@@ -1,0 +1,435 @@
+import os
+import uuid
+import logging
+from pathlib import Path
+from datetime import datetime, timezone, timedelta
+from typing import List, Optional
+
+import jwt
+import bcrypt
+import requests
+from fastapi import FastAPI, APIRouter, HTTPException, Depends, UploadFile, File, Header, Query
+from fastapi.responses import Response
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from fastapi.concurrency import run_in_threadpool
+from dotenv import load_dotenv
+from starlette.middleware.cors import CORSMiddleware
+from motor.motor_asyncio import AsyncIOMotorClient
+from pydantic import BaseModel, Field
+
+
+ROOT_DIR = Path(__file__).parent
+load_dotenv(ROOT_DIR / ".env")
+
+# ---------------------------------------------------------------------------
+# Config
+# ---------------------------------------------------------------------------
+mongo_url = os.environ["MONGO_URL"]
+client = AsyncIOMotorClient(mongo_url)
+db = client[os.environ["DB_NAME"]]
+
+JWT_SECRET = os.environ["JWT_SECRET"]
+JWT_ALGORITHM = os.environ.get("JWT_ALGORITHM", "HS256")
+ACCESS_TOKEN_HOURS = int(os.environ.get("ACCESS_TOKEN_HOURS", "72"))
+
+APP_NAME = "fieldforce"
+STORAGE_BASE = (os.environ.get("INTEGRATION_PROXY_URL") or "").strip() or "https://integrations.emergentagent.com"
+STORAGE_URL = STORAGE_BASE.rstrip("/") + "/objstore/api/v1/storage"
+EMERGENT_KEY = os.environ.get("EMERGENT_LLM_KEY")
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s")
+logger = logging.getLogger("fieldforce")
+
+app = FastAPI()
+api_router = APIRouter(prefix="/api")
+security = HTTPBearer(auto_error=False)
+
+
+# ---------------------------------------------------------------------------
+# Object storage helpers
+# ---------------------------------------------------------------------------
+_storage_key = None
+
+
+def init_storage():
+    global _storage_key
+    if _storage_key:
+        return _storage_key
+    resp = requests.post(f"{STORAGE_URL}/init", json={"emergent_key": EMERGENT_KEY}, timeout=30)
+    resp.raise_for_status()
+    _storage_key = resp.json()["storage_key"]
+    return _storage_key
+
+
+def put_object(path: str, data: bytes, content_type: str) -> dict:
+    global _storage_key
+    key = init_storage()
+    resp = requests.put(
+        f"{STORAGE_URL}/objects/{path}",
+        headers={"X-Storage-Key": key, "Content-Type": content_type},
+        data=data,
+        timeout=120,
+    )
+    if resp.status_code == 503:
+        _storage_key = None
+        key = init_storage()
+        resp = requests.put(
+            f"{STORAGE_URL}/objects/{path}",
+            headers={"X-Storage-Key": key, "Content-Type": content_type},
+            data=data,
+            timeout=120,
+        )
+    resp.raise_for_status()
+    return resp.json()
+
+
+def get_object(path: str):
+    key = init_storage()
+    resp = requests.get(f"{STORAGE_URL}/objects/{path}", headers={"X-Storage-Key": key}, timeout=60)
+    resp.raise_for_status()
+    return resp.content, resp.headers.get("Content-Type", "application/octet-stream")
+
+
+# ---------------------------------------------------------------------------
+# Auth helpers
+# ---------------------------------------------------------------------------
+def hash_password(pw: str) -> str:
+    return bcrypt.hashpw(pw.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
+
+
+def verify_password(pw: str, hashed: str) -> bool:
+    try:
+        return bcrypt.checkpw(pw.encode("utf-8"), hashed.encode("utf-8"))
+    except Exception:
+        return False
+
+
+def create_token(user_id: str, role: str) -> str:
+    now = datetime.now(timezone.utc)
+    payload = {"sub": user_id, "role": role, "iat": now, "exp": now + timedelta(hours=ACCESS_TOKEN_HOURS)}
+    return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
+
+
+def public_user(doc: dict) -> dict:
+    return {
+        "id": doc["id"],
+        "username": doc["username"],
+        "name": doc.get("name", doc["username"]),
+        "role": doc["role"],
+        "is_active": doc.get("is_active", True),
+    }
+
+
+async def get_current_user(creds: Optional[HTTPAuthorizationCredentials] = Depends(security)) -> dict:
+    err = HTTPException(status_code=401, detail="Invalid or expired credentials")
+    if not creds or not creds.credentials:
+        raise err
+    try:
+        payload = jwt.decode(creds.credentials, JWT_SECRET, algorithms=[JWT_ALGORITHM])
+        user_id = payload.get("sub")
+    except jwt.PyJWTError:
+        raise err
+    if not user_id:
+        raise err
+    user = await db.users.find_one({"id": user_id}, {"_id": 0})
+    if not user or not user.get("is_active", True):
+        raise err
+    return user
+
+
+async def require_master(user: dict = Depends(get_current_user)) -> dict:
+    if user["role"] != "master":
+        raise HTTPException(status_code=403, detail="Master access required")
+    return user
+
+
+def decode_token_id(token: str) -> Optional[str]:
+    try:
+        payload = jwt.decode(token, JWT_SECRET, algorithms=[JWT_ALGORITHM])
+        return payload.get("sub")
+    except jwt.PyJWTError:
+        return None
+
+
+# ---------------------------------------------------------------------------
+# Models
+# ---------------------------------------------------------------------------
+class LoginInput(BaseModel):
+    username: str
+    password: str
+
+
+class TechnicianCreate(BaseModel):
+    username: str = Field(min_length=3, max_length=64)
+    password: str = Field(min_length=4, max_length=128)
+    name: str = Field(min_length=1, max_length=120)
+
+
+class Feedback(BaseModel):
+    status: str
+    notes: Optional[str] = ""
+    proof_photos: List[str] = []
+    signature: Optional[str] = None
+    completed_at: Optional[str] = None
+
+
+class AssignmentCreate(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    description: Optional[str] = ""
+    location: Optional[str] = ""
+    priority: str = "medium"  # low | medium | high
+    due_date: Optional[str] = None
+    assignee_id: str
+    photos: List[str] = []
+
+
+# ---------------------------------------------------------------------------
+# Auth routes
+# ---------------------------------------------------------------------------
+@api_router.post("/auth/login")
+async def login(body: LoginInput):
+    user = await db.users.find_one({"username": body.username})
+    if not user or not verify_password(body.password, user["hashed_password"]) or not user.get("is_active", True):
+        raise HTTPException(status_code=401, detail="Incorrect username or password")
+    token = create_token(user["id"], user["role"])
+    return {"access_token": token, "token_type": "bearer", "user": public_user(user)}
+
+
+@api_router.get("/auth/me")
+async def me(user: dict = Depends(get_current_user)):
+    return public_user(user)
+
+
+# ---------------------------------------------------------------------------
+# Technician management (master only)
+# ---------------------------------------------------------------------------
+@api_router.post("/technicians", status_code=201)
+async def create_technician(body: TechnicianCreate, master: dict = Depends(require_master)):
+    existing = await db.users.find_one({"username": body.username})
+    if existing:
+        raise HTTPException(status_code=409, detail="Username already exists")
+    doc = {
+        "id": str(uuid.uuid4()),
+        "username": body.username,
+        "name": body.name,
+        "hashed_password": hash_password(body.password),
+        "role": "technician",
+        "is_active": True,
+        "created_by": master["id"],
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    }
+    await db.users.insert_one(doc)
+    return public_user(doc)
+
+
+@api_router.get("/technicians")
+async def list_technicians(master: dict = Depends(require_master)):
+    techs = await db.users.find({"role": "technician"}, {"_id": 0}).sort("created_at", -1).to_list(500)
+    result = []
+    for t in techs:
+        pu = public_user(t)
+        pu["active_count"] = await db.assignments.count_documents(
+            {"assignee_id": t["id"], "status": {"$ne": "completed"}}
+        )
+        result.append(pu)
+    return result
+
+
+# ---------------------------------------------------------------------------
+# Assignments
+# ---------------------------------------------------------------------------
+async def _decorate_assignment(a: dict) -> dict:
+    a.pop("_id", None)
+    tech = await db.users.find_one({"id": a.get("assignee_id")}, {"_id": 0})
+    a["assignee_name"] = tech.get("name") if tech else "Unassigned"
+    return a
+
+
+@api_router.post("/assignments", status_code=201)
+async def create_assignment(body: AssignmentCreate, master: dict = Depends(require_master)):
+    tech = await db.users.find_one({"id": body.assignee_id, "role": "technician"})
+    if not tech:
+        raise HTTPException(status_code=404, detail="Technician not found")
+    doc = {
+        "id": str(uuid.uuid4()),
+        "title": body.title,
+        "description": body.description or "",
+        "location": body.location or "",
+        "priority": body.priority,
+        "due_date": body.due_date,
+        "assignee_id": body.assignee_id,
+        "photos": body.photos,
+        "status": "pending",
+        "feedback": None,
+        "created_by": master["id"],
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    }
+    await db.assignments.insert_one(doc.copy())
+    return await _decorate_assignment(doc)
+
+
+@api_router.get("/assignments")
+async def list_assignments(user: dict = Depends(get_current_user)):
+    query = {} if user["role"] == "master" else {"assignee_id": user["id"]}
+    items = await db.assignments.find(query, {"_id": 0}).sort("created_at", -1).to_list(1000)
+    for a in items:
+        tech = await db.users.find_one({"id": a.get("assignee_id")}, {"_id": 0})
+        a["assignee_name"] = tech.get("name") if tech else "Unassigned"
+    return items
+
+
+@api_router.get("/assignments/{assignment_id}")
+async def get_assignment(assignment_id: str, user: dict = Depends(get_current_user)):
+    a = await db.assignments.find_one({"id": assignment_id}, {"_id": 0})
+    if not a:
+        raise HTTPException(status_code=404, detail="Assignment not found")
+    if user["role"] != "master" and a.get("assignee_id") != user["id"]:
+        raise HTTPException(status_code=403, detail="Not your assignment")
+    return await _decorate_assignment(a)
+
+
+@api_router.post("/assignments/{assignment_id}/feedback")
+async def submit_feedback(assignment_id: str, body: Feedback, user: dict = Depends(get_current_user)):
+    a = await db.assignments.find_one({"id": assignment_id})
+    if not a:
+        raise HTTPException(status_code=404, detail="Assignment not found")
+    if user["role"] != "master" and a.get("assignee_id") != user["id"]:
+        raise HTTPException(status_code=403, detail="Not your assignment")
+    if body.status not in ("pending", "in_progress", "completed"):
+        raise HTTPException(status_code=400, detail="Invalid status")
+
+    completed_at = body.completed_at
+    if body.status == "completed" and not completed_at:
+        completed_at = datetime.now(timezone.utc).isoformat()
+
+    feedback = {
+        "status": body.status,
+        "notes": body.notes or "",
+        "proof_photos": body.proof_photos,
+        "signature": body.signature,
+        "completed_at": completed_at,
+        "updated_at": datetime.now(timezone.utc).isoformat(),
+        "submitted_by": user["id"],
+    }
+    await db.assignments.update_one(
+        {"id": assignment_id}, {"$set": {"status": body.status, "feedback": feedback}}
+    )
+    updated = await db.assignments.find_one({"id": assignment_id}, {"_id": 0})
+    return await _decorate_assignment(updated)
+
+
+@api_router.delete("/assignments/{assignment_id}")
+async def delete_assignment(assignment_id: str, master: dict = Depends(require_master)):
+    res = await db.assignments.delete_one({"id": assignment_id})
+    if res.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Assignment not found")
+    return {"ok": True}
+
+
+# ---------------------------------------------------------------------------
+# File upload / download
+# ---------------------------------------------------------------------------
+@api_router.post("/upload")
+async def upload_file(file: UploadFile = File(...), user: dict = Depends(get_current_user)):
+    data = await file.read()
+    ext = (file.filename or "file.jpg").split(".")[-1].lower()
+    if ext not in ("jpg", "jpeg", "png", "webp", "heic", "gif"):
+        ext = "jpg"
+    path = f"{APP_NAME}/uploads/{user['id']}/{uuid.uuid4()}.{ext}"
+    content_type = file.content_type or "image/jpeg"
+    try:
+        result = await run_in_threadpool(put_object, path, data, content_type)
+    except requests.HTTPError as e:
+        code = e.response.status_code if e.response is not None else 500
+        if code == 402:
+            raise HTTPException(status_code=402, detail="Storage quota exceeded")
+        raise HTTPException(status_code=502, detail="Upload failed")
+    return {"path": result["path"]}
+
+
+class Base64Upload(BaseModel):
+    data: str
+    ext: str = "png"
+
+
+@api_router.post("/upload-base64")
+async def upload_base64(body: Base64Upload, user: dict = Depends(get_current_user)):
+    import base64 as _b64
+    raw = body.data
+    if "," in raw:
+        raw = raw.split(",", 1)[1]
+    try:
+        content = _b64.b64decode(raw)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid image data")
+    ext = body.ext.lower() if body.ext.lower() in ("png", "jpg", "jpeg", "webp") else "png"
+    path = f"{APP_NAME}/uploads/{user['id']}/{uuid.uuid4()}.{ext}"
+    content_type = "image/png" if ext == "png" else "image/jpeg"
+    try:
+        result = await run_in_threadpool(put_object, path, content, content_type)
+    except requests.HTTPError as e:
+        code = e.response.status_code if e.response is not None else 500
+        if code == 402:
+            raise HTTPException(status_code=402, detail="Storage quota exceeded")
+        raise HTTPException(status_code=502, detail="Upload failed")
+    return {"path": result["path"]}
+
+
+@api_router.get("/files/{path:path}")
+async def download_file(path: str, token: Optional[str] = Query(None),
+                        authorization: Optional[str] = Header(None)):
+    # Auth via bearer header (native) or ?token= (web <img>)
+    user_id = None
+    if authorization and authorization.lower().startswith("bearer "):
+        user_id = decode_token_id(authorization.split(" ", 1)[1])
+    elif token:
+        user_id = decode_token_id(token)
+    if not user_id:
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    try:
+        content, content_type = await run_in_threadpool(get_object, path)
+    except Exception:
+        raise HTTPException(status_code=404, detail="File not found")
+    return Response(content=content, media_type=content_type,
+                    headers={"Cache-Control": "public, max-age=86400"})
+
+
+# ---------------------------------------------------------------------------
+# Startup
+# ---------------------------------------------------------------------------
+@app.on_event("startup")
+async def startup():
+    # Seed master account idempotently
+    username = os.environ["ADMIN_USERNAME"]
+    existing = await db.users.find_one({"username": username})
+    if not existing:
+        await db.users.insert_one({
+            "id": str(uuid.uuid4()),
+            "username": username,
+            "name": os.environ.get("ADMIN_NAME", "Master Admin"),
+            "hashed_password": hash_password(os.environ["ADMIN_PASSWORD"]),
+            "role": "master",
+            "is_active": True,
+            "created_at": datetime.now(timezone.utc).isoformat(),
+        })
+        logger.info("Seeded master account: %s", username)
+    try:
+        await run_in_threadpool(init_storage)
+        logger.info("Object storage initialized")
+    except Exception as e:
+        logger.warning("Object storage init failed (will retry on demand): %s", e)
+
+
+@app.on_event("shutdown")
+async def shutdown():
+    client.close()
+
+
+app.include_router(api_router)
+app.add_middleware(
+    CORSMiddleware,
+    allow_credentials=True,
+    allow_origins=["*"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)

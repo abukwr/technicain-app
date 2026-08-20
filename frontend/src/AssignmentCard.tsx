@@ -1,0 +1,109 @@
+import React from "react";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import { useRouter } from "expo-router";
+import { StatusChip, PriorityChip } from "@/src/ui";
+import { colors, spacing, font, radius, shadow } from "@/src/theme";
+
+export type Assignment = {
+  id: string;
+  title: string;
+  description?: string;
+  location?: string;
+  priority: string;
+  due_date?: string | null;
+  assignee_id: string;
+  assignee_name?: string;
+  photos: string[];
+  status: string;
+  feedback?: any;
+};
+
+function formatDate(d?: string | null) {
+  if (!d) return null;
+  try {
+    const date = new Date(d);
+    if (isNaN(date.getTime())) return d;
+    return date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  } catch {
+    return d;
+  }
+}
+
+export default function AssignmentCard({ item, showAssignee }: { item: Assignment; showAssignee?: boolean }) {
+  const router = useRouter();
+  const due = formatDate(item.due_date);
+  return (
+    <Pressable
+      testID={`assignment-card-${item.id}`}
+      onPress={() => router.push(`/assignment/${item.id}`)}
+      style={({ pressed }) => [styles.card, pressed && { opacity: 0.85 }]}
+    >
+      <View style={styles.topRow}>
+        <PriorityChip priority={item.priority} />
+        <StatusChip status={item.status} />
+      </View>
+      <Text style={styles.title} numberOfLines={2}>
+        {item.title}
+      </Text>
+      {item.location ? (
+        <View style={styles.metaRow}>
+          <Ionicons name="location-outline" size={15} color={colors.onSurfaceMuted} />
+          <Text style={styles.meta} numberOfLines={1}>
+            {item.location}
+          </Text>
+        </View>
+      ) : null}
+      <View style={styles.footer}>
+        {showAssignee ? (
+          <View style={styles.metaRow}>
+            <Ionicons name="person-outline" size={15} color={colors.onSurfaceMuted} />
+            <Text style={styles.meta}>{item.assignee_name}</Text>
+          </View>
+        ) : (
+          <View />
+        )}
+        <View style={styles.footerRight}>
+          {item.photos?.length ? (
+            <View style={styles.metaRow}>
+              <Ionicons name="image-outline" size={15} color={colors.onSurfaceMuted} />
+              <Text style={styles.meta}>{item.photos.length}</Text>
+            </View>
+          ) : null}
+          {due ? (
+            <View style={styles.metaRow}>
+              <Ionicons name="calendar-outline" size={15} color={colors.onSurfaceMuted} />
+              <Text style={styles.meta}>{due}</Text>
+            </View>
+          ) : null}
+        </View>
+      </View>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  card: {
+    backgroundColor: colors.surfaceSecondary,
+    borderRadius: radius.lg,
+    padding: spacing.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    gap: spacing.sm,
+    ...shadow.card,
+  },
+  topRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  title: { fontSize: font.lg, fontWeight: "700", color: colors.onSurface, lineHeight: 22 },
+  metaRow: { flexDirection: "row", alignItems: "center", gap: 5 },
+  meta: { fontSize: font.base, color: colors.onSurfaceMuted, flexShrink: 1 },
+  footer: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginTop: spacing.xs,
+    paddingTop: spacing.sm,
+    borderTopWidth: 1,
+    borderTopColor: colors.divider,
+  },
+  footerRight: { flexDirection: "row", alignItems: "center", gap: spacing.md },
+});

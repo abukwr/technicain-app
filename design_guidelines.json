@@ -1,0 +1,197 @@
+{
+  "app_name": "FieldForce",
+  "personality": "1 iOS-Native Clean",
+  "personality_one_liner": "A highly readable, trustworthy, and utility-focused interface with generous iOS spacing, designed for clarity in the field.",
+  "color": {
+    "light": {
+      "surface": "#F9F9F8",
+      "onSurface": "#1C1C1E",
+      "surfaceSecondary": "#FFFFFF",
+      "onSurfaceSecondary": "#1C1C1E",
+      "surfaceTertiary": "#F2F2F0",
+      "onSurfaceTertiary": "#3A3A3C",
+      "surfaceInverse": "#1C1C1E",
+      "onSurfaceInverse": "#FFFFFF",
+      "brand": "#4C6B5A",
+      "brandPrimary": "#3B5546",
+      "onBrandPrimary": "#FFFFFF",
+      "brandSecondary": "#D8E2DC",
+      "onBrandSecondary": "#2B4033",
+      "brandTertiary": "#EAF0EC",
+      "onBrandTertiary": "#3B5546",
+      "success": "#3E6647",
+      "onSuccess": "#FFFFFF",
+      "warning": "#B37700",
+      "onWarning": "#FFFFFF",
+      "error": "#A33B31",
+      "onError": "#FFFFFF",
+      "info": "#4A4A4A",
+      "onInfo": "#FFFFFF",
+      "border": "#E5E5E3",
+      "borderStrong": "#D1D1CE",
+      "divider": "#E5E5E3"
+    },
+    "dark": {
+      "surface": "#161615",
+      "onSurface": "#F0F0EE",
+      "surfaceSecondary": "#212120",
+      "onSurfaceSecondary": "#F0F0EE",
+      "surfaceTertiary": "#2C2C2A",
+      "onSurfaceTertiary": "#D4D4D2",
+      "surfaceInverse": "#F0F0EE",
+      "onSurfaceInverse": "#161615",
+      "brand": "#749C86",
+      "brandPrimary": "#82AD96",
+      "onBrandPrimary": "#111A15",
+      "brandSecondary": "#2E4035",
+      "onBrandSecondary": "#A3C2B1",
+      "brandTertiary": "#1D2B23",
+      "onBrandTertiary": "#82AD96",
+      "success": "#5C8F68",
+      "onSuccess": "#0F1A13",
+      "warning": "#D99614",
+      "onWarning": "#2B1D00",
+      "error": "#C95D53",
+      "onError": "#3B110D",
+      "info": "#9E9E9E",
+      "onInfo": "#1C1C1C",
+      "border": "#363634",
+      "borderStrong": "#545452",
+      "divider": "#363634"
+    }
+  },
+  "typography": {
+    "displayFontFamily": "Geist",
+    "textFontFamily": "Geist",
+    "scale": {
+      "sm": 12,
+      "base": 14,
+      "lg": 16,
+      "xl": 20,
+      "2xl": 24
+    }
+  },
+  "spacing": {
+    "rule": "Generous iOS native padding. Avoid dense layouts. 44x44pt touch targets minimum. Single column for cards.",
+    "xs": 4,
+    "sm": 8,
+    "md": 12,
+    "lg": 16,
+    "xl": 24,
+    "2xl": 32,
+    "3xl": 48
+  },
+  "radius_tokens": {
+    "sm": 6,
+    "md": 12,
+    "lg": 20,
+    "pill": 999
+  },
+  "shadow_tier": "1",
+  "navigation": "bottom_tabs",
+  "icon_set": "Ionicons",
+  "glassmorphism": {
+    "enabled": true,
+    "do_s": [
+      "Bottom tab bar when content scrolls behind",
+      "Sticky primary CTA backgrounds over scrolling lists",
+      "Modal/sheet drag handles"
+    ],
+    "dont_s": [
+      "Every list row",
+      "Form fields",
+      "Body text regions"
+    ]
+  },
+  "platform_libraries": {
+    "glass": {
+      "ios": "expo-glass-effect",
+      "android": "expo-blur",
+      "low_end_android_fallback": "solid surfaceSecondary"
+    },
+    "image": "expo-image",
+    "blur": "expo-blur",
+    "bottom_sheet": "@gorhom/bottom-sheet",
+    "animation": "react-native-reanimated",
+    "gesture": "react-native-gesture-handler",
+    "signature": "react-native-signature-canvas"
+  },
+  "screens": [
+    {
+      "name": "Login",
+      "purpose": "Role-based entry point for Master Admin and Technicians.",
+      "states": {
+        "loading": "Spinner centered.",
+        "empty": "N/A",
+        "error": "Toast with invalid credentials."
+      },
+      "layout": "Full-bleed hero image at the top with a vertical gradient scrim fading into surface. Segmented control to select 'Master' vs 'Technician'. Form inputs below, with a sticky primary CTA at the bottom."
+    },
+    {
+      "name": "Master Dashboard",
+      "purpose": "Central hub for admin to view assignments and technicians.",
+      "states": {
+        "loading": "Skeleton list rows.",
+        "empty": "Empty clipboard illustration with 'No active assignments' message.",
+        "error": "Error message with Retry button."
+      },
+      "layout": "Two tabs (Assignments / Technicians). Single-column list of jobs with priority/status chips. Floating Action Button (FAB) in the bottom right corner with glass effect to Create Assignment or Technician."
+    },
+    {
+      "name": "Technician Dashboard",
+      "purpose": "Personalized view of assigned jobs for the logged-in technician.",
+      "states": {
+        "loading": "Skeleton job cards.",
+        "empty": "Empty clipboard illustration with 'You are all caught up' message.",
+        "error": "Error message with Retry button."
+      },
+      "layout": "Header with technician initials and current date. Single-column scrollable list of assigned jobs grouped by 'Today' and 'Upcoming'. Each card shows address, title, and status chip."
+    },
+    {
+      "name": "Assignment Detail (Feedback Flow)",
+      "purpose": "View job details and submit feedback (photos, notes, signature).",
+      "states": {
+        "loading": "Skeleton detail view.",
+        "empty": "N/A",
+        "error": "Failed to load job details, Retry button."
+      },
+      "layout": "Scrollable view. Top section: Map snapshot background with gradient scrim overlaid with title and priority. Middle: Job description and address. Bottom section: Feedback form (Status segmented control, Notes text area, 'Add Photo' dashed container, and a designated Signature Pad area). Sticky primary CTA 'Submit Feedback' housed in a glass background anchored at the bottom."
+    }
+  ],
+  "images": {
+    "login_hero": {
+      "url": "https://images.pexels.com/photos/17842832/pexels-photo-17842832.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+      "dark": "https://images.pexels.com/photos/33694016/pexels-photo-33694016.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+      "alt": "Electrical technician working on an outdoor panel"
+    },
+    "job_map_hero": {
+      "url": "https://images.pexels.com/photos/8828593/pexels-photo-8828593.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+      "dark": "https://images.pexels.com/photos/8828593/pexels-photo-8828593.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+      "alt": "Map with route and location pins"
+    },
+    "empty_clipboard": {
+      "url": "https://images.pexels.com/photos/7722834/pexels-photo-7722834.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+      "alt": "Empty clipboard representing no assignments"
+    }
+  },
+  "haptics": {
+    "events": {
+      "login_submit": "success",
+      "tab_change": "light",
+      "status_update": "medium",
+      "fab_press": "light",
+      "add_photo": "medium",
+      "submit_feedback": "success"
+    }
+  },
+  "instructions_to_main_agent": [
+    "Strictly follow the iOS-Native Clean personality: generous padding, highly readable text, clear visual hierarchy.",
+    "BANNED: Any use of blue, purple, indigo, navy, or generic Material defaults. Stick strictly to the Sage Green (brand) and Off-White/Stone Grey base palette.",
+    "Ensure all primary buttons inside scrollable screens (e.g., 'Submit Feedback' on Assignment Detail) are placed inside a fixed bottom container with a glass/blur effect to float above scrolling content.",
+    "Touch targets must be at least 44x44pt. Use hitSlop for smaller icons.",
+    "Implement the 'react-native-signature-canvas' for the digital signature requirement in the feedback flow.",
+    "Use single column layouts for all job cards, allowing the content to breathe. Do not cramp content into grids unless displaying photo attachments.",
+    "For avatars, generate an initials avatar with a brandTertiary background. No generic user-circle icons.",
+    "Ensure text rendered over images (like on the Login hero or Job Detail map) utilizes a vertical gradient scrim (transparent to surfaceInverse) to guarantee WCAG contrast."
+  ]
+}
