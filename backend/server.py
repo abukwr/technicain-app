@@ -288,6 +288,50 @@ async def get_assignment(assignment_id: str, user: dict = Depends(get_current_us
     return await _decorate_assignment(a)
 
 
+class AssignmentUpdate(BaseModel):
+    title: Optional[str] = None
+    description: Optional[str] = None
+    location: Optional[str] = None
+    priority: Optional[str] = None
+    due_date: Optional[str] = None
+    assignee_id: Optional[str] = None
+    photos: Optional[List[str]] = None
+
+
+@api_router.put("/assignments/{assignment_id}")
+async def update_assignment(assignment_id: str, body: AssignmentUpdate, master: dict = Depends(require_master)):
+    a = await db.assignments.find_one({"id": assignment_id})
+    if not a:
+        raise HTTPException(status_code=404, detail="Assignment not found")
+    updates = {}
+    if body.title is not None:
+        if not body.title.strip():
+            raise HTTPException(status_code=400, detail="Title cannot be empty")
+        updates["title"] = body.title.strip()
+    if body.description is not None:
+        updates["description"] = body.description
+    if body.location is not None:
+        updates["location"] = body.location
+    if body.priority is not None:
+        if body.priority not in ("low", "medium", "high"):
+            raise HTTPException(status_code=400, detail="Invalid priority")
+        updates["priority"] = body.priority
+    if body.due_date is not None or "due_date" in body.model_fields_set:
+        updates["due_date"] = body.due_date
+    if body.photos is not None:
+        updates["photos"] = body.photos
+    if body.assignee_id is not None and body.assignee_id != a.get("assignee_id"):
+        tech = await db.users.find_one({"id": body.assignee_id, "role": "technician"})
+        if not tech:
+            raise HTTPException(status_code=404, detail="Technician not found")
+        updates["assignee_id"] = body.assignee_id
+        updates["reassigned_at"] = datetime.now(timezone.utc).isoformat()
+    if updates:
+        await db.assignments.update_one({"id": assignment_id}, {"$set": updates})
+    updated = await db.assignments.find_one({"id": assignment_id}, {"_id": 0})
+    return await _decorate_assignment(updated)
+
+
 @api_router.post("/assignments/{assignment_id}/feedback")
 async def submit_feedback(assignment_id: str, body: Feedback, user: dict = Depends(get_current_user)):
     a = await db.assignments.find_one({"id": assignment_id})
@@ -324,6 +368,50 @@ async def delete_assignment(assignment_id: str, master: dict = Depends(require_m
     if res.deleted_count == 0:
         raise HTTPException(status_code=404, detail="Assignment not found")
     return {"ok": True}
+
+
+@api_router.get("/digest")
+async def digest(master: dict = Depends(require_master)):
+    items = await db.assignments.find({}, {"_id": 0}).to_list(2000)
+    users_map = {}
+    for u in await db.users.find({"role": "technician"}, {"_id": 0}).to_list(1000):
+        users_map[u["id"]] = u.get("name", u["username"])
+
+    totals = {"total": len(items), "pending": 0, "in_progress": 0, "completed": 0}
+    today = datetime.now(timezone.utc).date().isoformat()
+    completed_today = 0
+    with_feedback = []
+
+    for a in items:
+        st = a.get("status", "pending")
+        if st in totals:
+            totals[st] += 1
+        fb = a.get("feedback")
+        if fb:
+            ca = fb.get("completed_at")
+            if st == "completed" and ca and str(ca)[:10] == today:
+                completed_today += 1
+            with_feedback.append({
+                "assignment_id": a["id"],
+                "title": a.get("title"),
+                "assignee_name": users_map.get(a.get("assignee_id"), "Unassigned"),
+                "status": fb.get("status", st),
+                "notes": fb.get("notes", ""),
+                "proof_count": len(fb.get("proof_photos", []) or []),
+                "has_signature": bool(fb.get("signature")),
+                "completed_at": fb.get("completed_at"),
+                "updated_at": fb.get("updated_at"),
+            })
+
+    with_feedback.sort(key=lambda x: x.get("updated_at") or "", reverse=True)
+
+    return {
+        "date": today,
+        "totals": totals,
+        "completed_today": completed_today,
+        "awaiting_feedback": totals["total"] - len(with_feedback),
+        "recent_feedback": with_feedback[:30],
+    }
 
 
 # ---------------------------------------------------------------------------

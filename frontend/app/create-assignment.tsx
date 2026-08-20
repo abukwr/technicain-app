@@ -1,7 +1,7 @@
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View, ActivityIndicator, Platform } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { useRouter, useFocusEffect } from "expo-router";
+import { useRouter, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { KeyboardAwareScrollView, KeyboardStickyView } from "react-native-keyboard-controller";
 
@@ -34,6 +34,8 @@ export default function CreateAssignment() {
   const toast = useToast();
   const { token } = useAuth();
   const insets = useSafeAreaInsets();
+  const { id } = useLocalSearchParams<{ id?: string }>();
+  const editing = !!id;
 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -56,27 +58,46 @@ export default function CreateAssignment() {
     }, [toast])
   );
 
+  useEffect(() => {
+    if (!editing) return;
+    apiJson<any>(`/assignments/${id}`)
+      .then((a) => {
+        setTitle(a.title || "");
+        setDescription(a.description || "");
+        setLocation(a.location || "");
+        setPriority(a.priority || "medium");
+        setDueDate(a.due_date || null);
+        setDueLabel(a.due_date ? "Current" : "None");
+        setAssigneeId(a.assignee_id || null);
+        setPhotos(a.photos || []);
+      })
+      .catch((e) => toast(e.message || "Failed to load assignment", "error"));
+  }, [editing, id, toast]);
+
   const onSave = async () => {
     if (!title.trim()) return toast("Enter a title", "error");
     if (!assigneeId) return toast("Select a technician", "error");
     setSaving(true);
     try {
-      await apiJson("/assignments", {
-        method: "POST",
-        body: JSON.stringify({
-          title: title.trim(),
-          description: description.trim(),
-          location: location.trim(),
-          priority,
-          due_date: dueDate,
-          assignee_id: assigneeId,
-          photos,
-        }),
-      });
-      toast("Assignment created", "success");
+      const payload = {
+        title: title.trim(),
+        description: description.trim(),
+        location: location.trim(),
+        priority,
+        due_date: dueDate,
+        assignee_id: assigneeId,
+        photos,
+      };
+      if (editing) {
+        await apiJson(`/assignments/${id}`, { method: "PUT", body: JSON.stringify(payload) });
+        toast("Assignment updated", "success");
+      } else {
+        await apiJson("/assignments", { method: "POST", body: JSON.stringify(payload) });
+        toast("Assignment created", "success");
+      }
       router.back();
     } catch (e: any) {
-      toast(e.message || "Failed to create", "error");
+      toast(e.message || "Failed to save", "error");
     } finally {
       setSaving(false);
     }
@@ -85,7 +106,7 @@ export default function CreateAssignment() {
   return (
     <View style={styles.container}>
       <View style={[styles.header, { paddingTop: insets.top + spacing.sm }]}>
-        <Text style={styles.title}>New Assignment</Text>
+        <Text style={styles.title}>{editing ? "Edit Assignment" : "New Assignment"}</Text>
         <Pressable testID="close-button" onPress={() => router.back()} hitSlop={10} style={styles.close}>
           <Ionicons name="close" size={22} color={colors.onSurfaceTertiary} />
         </Pressable>
@@ -130,7 +151,7 @@ export default function CreateAssignment() {
         <View style={{ gap: spacing.sm }}>
           <Text style={styles.label}>Due date</Text>
           <View style={styles.dueRow}>
-            {DUE_OPTIONS.map((o) => {
+            {(dueLabel === "Current" ? [{ label: "Current", value: dueDate }, ...DUE_OPTIONS] : DUE_OPTIONS).map((o) => {
               const active = o.label === dueLabel;
               return (
                 <Pressable
@@ -193,7 +214,7 @@ export default function CreateAssignment() {
 
       <KeyboardStickyView offset={{ closed: 0, opened: 0 }}>
         <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, spacing.md) }]}>
-          <PrimaryButton title="Create assignment" onPress={onSave} loading={saving} testID="save-assignment-button" />
+          <PrimaryButton title={editing ? "Save changes" : "Create assignment"} onPress={onSave} loading={saving} testID="save-assignment-button" />
         </View>
       </KeyboardStickyView>
     </View>

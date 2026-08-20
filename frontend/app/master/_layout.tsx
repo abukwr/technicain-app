@@ -40,6 +40,13 @@ export default function MasterLayout() {
           tabBarIcon: ({ color, size }) => <Ionicons name="people-outline" size={size} color={color} />,
         }}
       />
+      <Tabs.Screen
+        name="digest"
+        options={{
+          title: "Digest",
+          tabBarIcon: ({ color, size }) => <Ionicons name="stats-chart-outline" size={size} color={color} />,
+        }}
+      />
     </Tabs>
   );
 }

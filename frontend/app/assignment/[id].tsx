@@ -135,6 +135,17 @@ export default function AssignmentDetail() {
         <Pressable testID="back-button" onPress={() => router.back()} style={[styles.back, { top: insets.top + spacing.sm }]} hitSlop={10}>
           <Ionicons name="arrow-back" size={22} color="#FFFFFF" />
         </Pressable>
+        {isMaster ? (
+          <Pressable
+            testID="edit-assignment-button"
+            onPress={() => router.push(`/create-assignment?id=${item.id}`)}
+            style={[styles.editBtn, { top: insets.top + spacing.sm }]}
+            hitSlop={10}
+          >
+            <Ionicons name="create-outline" size={20} color="#FFFFFF" />
+            <Text style={styles.editText}>Edit</Text>
+          </Pressable>
+        ) : null}
         <View style={styles.heroBottom}>
           <View style={styles.heroChips}>
             <PriorityChip priority={item.priority} />
@@ -319,6 +330,18 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  editBtn: {
+    position: "absolute",
+    right: spacing.lg,
+    height: 40,
+    paddingHorizontal: spacing.md,
+    borderRadius: 20,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    backgroundColor: "rgba(28,28,30,0.45)",
+  },
+  editText: { color: "#FFFFFF", fontSize: font.base, fontWeight: "700" },
   heroBottom: { position: "absolute", left: 0, right: 0, bottom: 0, padding: spacing.lg, gap: spacing.sm },
   heroChips: { flexDirection: "row", gap: spacing.sm },
   heroTitle: { fontSize: font["2xl"], fontWeight: "800", color: "#FFFFFF" },

@@ -23,7 +23,7 @@ state = {}
 
 @pytest.fixture(scope="module")
 def master_token():
-    r = requests.post(f"{API}/auth/login", json={"username": "master", "password": "master123"}, timeout=30)
+    r = requests.post(f"{API}/auth/login", json={"username": "aura", "password": "aura.4847"}, timeout=30)
     assert r.status_code == 200, r.text
     body = r.json()
     assert body["user"]["role"] == "master"
@@ -62,10 +62,10 @@ class TestAuth:
         r = requests.get(f"{API}/auth/me", headers={"Authorization": f"Bearer {master_token}"}, timeout=30)
         assert r.status_code == 200
         assert r.json()["role"] == "master"
-        assert r.json()["username"] == "master"
+        assert r.json()["username"] == "aura"
 
     def test_login_wrong_password(self):
-        r = requests.post(f"{API}/auth/login", json={"username": "master", "password": "wrong"}, timeout=30)
+        r = requests.post(f"{API}/auth/login", json={"username": "aura", "password": "wrong"}, timeout=30)
         assert r.status_code == 401
 
     def test_me_without_token(self):
