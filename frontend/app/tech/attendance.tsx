@@ -47,26 +47,30 @@ export default function Attendance() {
   const insets = useSafeAreaInsets();
 
   const [today, setToday] = useState<{ marked: boolean; record: Record | null } | null>(null);
-  const [month, setMonth] = useState<{ present_days: number; records: Record[] } | null>(null);
+  const [history, setHistory] = useState<{ present_days: number; records: Record[] } | null>(null);
+  const [sites, setSites] = useState<{ id: string; name: string }[]>([]);
+  const [selMonth, setSelMonth] = useState(new Date().toISOString().slice(0, 7));
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [marking, setMarking] = useState(false);
 
   const load = useCallback(async () => {
     try {
-      const [t, m] = await Promise.all([
+      const [t, m, s] = await Promise.all([
         apiJson<{ marked: boolean; record: Record | null }>("/attendance/today"),
-        apiJson<{ present_days: number; records: Record[] }>("/attendance/me"),
+        apiJson<{ present_days: number; records: Record[] }>(`/attendance/me?month=${selMonth}`),
+        apiJson<{ id: string; name: string }[]>("/sites").catch(() => []),
       ]);
       setToday(t);
-      setMonth(m);
+      setHistory(m);
+      setSites(s);
     } catch (e: any) {
       toast(e.message || "Failed to load", "error");
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [toast]);
+  }, [toast, selMonth]);
 
   useFocusEffect(
     useCallback(() => {
@@ -120,13 +124,37 @@ export default function Attendance() {
     }
   };
 
-  const monthLabel = new Date().toLocaleDateString(undefined, { month: "long", year: "numeric" });
+  const shiftMonth = (delta: number) => {
+    const [y, m] = selMonth.split("-").map(Number);
+    const d = new Date(y, m - 1 + delta, 1);
+    setSelMonth(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`);
+  };
+  const monthLabelText = (() => {
+    const [y, m] = selMonth.split("-").map(Number);
+    return new Date(y, m - 1, 1).toLocaleDateString(undefined, { month: "long", year: "numeric" });
+  })();
+  const isCurrent = selMonth === new Date().toISOString().slice(0, 7);
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
       <View style={styles.header}>
         <Text style={styles.h1}>Attendance</Text>
-        <Text style={styles.date}>{monthLabel}</Text>
+      </View>
+
+      <View style={styles.monthNav}>
+        <Pressable testID="tech-month-prev" onPress={() => shiftMonth(-1)} style={styles.navBtn} hitSlop={8}>
+          <Ionicons name="chevron-back" size={20} color={colors.onSurface} />
+        </Pressable>
+        <Text style={styles.monthText}>{monthLabelText}</Text>
+        <Pressable
+          testID="tech-month-next"
+          onPress={() => !isCurrent && shiftMonth(1)}
+          style={[styles.navBtn, isCurrent && { opacity: 0.3 }]}
+          disabled={isCurrent}
+          hitSlop={8}
+        >
+          <Ionicons name="chevron-forward" size={20} color={colors.onSurface} />
+        </Pressable>
       </View>
 
       {loading ? (
@@ -147,7 +175,16 @@ export default function Attendance() {
             />
           }
         >
-          {today?.marked && today.record ? (
+          {sites.length > 0 ? (
+            <View style={styles.sitesBanner} testID="allowed-sites-banner">
+              <Ionicons name="business-outline" size={16} color={colors.brandPrimary} />
+              <Text style={styles.sitesText}>
+                Check-in allowed only at: {sites.map((s) => s.name).join(", ")}
+              </Text>
+            </View>
+          ) : null}
+
+          {!isCurrent ? null : today?.marked && today.record ? (
             <View style={styles.markedCard} testID="attendance-marked-card">
               <Image source={{ uri: fileUrl(today.record.selfie_path, token) }} style={styles.selfie} contentFit="cover" />
               <View style={{ flex: 1, gap: 4 }}>
@@ -194,15 +231,15 @@ export default function Attendance() {
           <View style={styles.summaryRow}>
             <Ionicons name="calendar-outline" size={18} color={colors.brand} />
             <Text style={styles.summaryText}>
-              {month?.present_days ?? 0} day{(month?.present_days ?? 0) === 1 ? "" : "s"} present this month
+              {history?.present_days ?? 0} day{(history?.present_days ?? 0) === 1 ? "" : "s"} present in {monthLabelText}
             </Text>
           </View>
 
           <Text style={styles.sectionTitle}>History</Text>
-          {month && month.records.length === 0 ? (
-            <EmptyState icon="time-outline" title="No records yet" subtitle="Your attendance history will appear here." />
+          {history && history.records.length === 0 ? (
+            <EmptyState icon="time-outline" title="No records" subtitle="No attendance recorded for this month." />
           ) : (
-            month?.records.map((r) => (
+            history?.records.map((r) => (
               <View key={r.id} style={styles.recordRow} testID={`attendance-record-${r.date}`}>
                 <Image source={{ uri: fileUrl(r.selfie_path, token) }} style={styles.recordThumb} contentFit="cover" />
                 <View style={{ flex: 1 }}>
@@ -228,6 +265,11 @@ export default function Attendance() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.surface },
   header: { paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.sm },
+  monthNav: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: spacing.lg, paddingBottom: spacing.sm },
+  navBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.surfaceTertiary, alignItems: "center", justifyContent: "center" },
+  monthText: { fontSize: font.lg, fontWeight: "800", color: colors.onSurface },
+  sitesBanner: { flexDirection: "row", alignItems: "center", gap: spacing.sm, backgroundColor: colors.brandTertiary, padding: spacing.md, borderRadius: radius.md },
+  sitesText: { flex: 1, fontSize: font.sm, color: colors.brandPrimary, fontWeight: "600" },
   h1: { fontSize: font["2xl"], fontWeight: "800", color: colors.onSurface },
   date: { fontSize: font.base, color: colors.onSurfaceMuted, marginTop: 2 },
   center: { flex: 1, alignItems: "center", justifyContent: "center" },

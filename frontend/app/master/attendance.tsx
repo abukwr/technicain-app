@@ -93,6 +93,14 @@ export default function MasterAttendance() {
         <Text style={styles.h1}>Attendance</Text>
         <View style={styles.headerActions}>
           <Pressable
+            testID="open-sites-button"
+            onPress={() => router.push("/attendance-sites")}
+            style={styles.headerBtn}
+            hitSlop={8}
+          >
+            <Ionicons name="business-outline" size={20} color={colors.brandPrimary} />
+          </Pressable>
+          <Pressable
             testID="open-map-button"
             onPress={() => router.push(`/attendance-map?month=${month}`)}
             style={styles.headerBtn}
@@ -149,7 +157,14 @@ export default function MasterAttendance() {
             <EmptyState icon="people-outline" title="No technicians" subtitle="Add technicians to track attendance." />
           ) : (
             data.technicians.map((t) => (
-              <View key={t.technician_id} style={styles.techCard} testID={`attendance-tech-${t.technician_id}`}>
+              <Pressable
+                key={t.technician_id}
+                style={styles.techCard}
+                testID={`attendance-tech-${t.technician_id}`}
+                onPress={() =>
+                  router.push(`/attendance-detail?techId=${t.technician_id}&name=${encodeURIComponent(t.name)}&month=${month}`)
+                }
+              >
                 <View style={styles.techHeader}>
                   <Avatar name={t.name} size={40} />
                   <Text style={styles.techName}>{t.name}</Text>
@@ -157,6 +172,7 @@ export default function MasterAttendance() {
                     <Text style={styles.daysValue}>{t.present_days}</Text>
                     <Text style={styles.daysLabel}>days</Text>
                   </View>
+                  <Ionicons name="chevron-forward" size={18} color={colors.onSurfaceMuted} />
                 </View>
                 {t.records.length === 0 ? (
                   <Text style={styles.noRecords}>No attendance this month</Text>
@@ -171,7 +187,7 @@ export default function MasterAttendance() {
                     ))}
                   </ScrollView>
                 )}
-              </View>
+              </Pressable>
             ))
           )}
         </ScrollView>

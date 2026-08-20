@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Sharing from "expo-sharing";
 import * as FileSystem from "expo-file-system/legacy";
 
-import { apiJson } from "@/src/api";
+import { apiJson, API, getToken } from "@/src/api";
 import { useToast } from "@/src/toast";
 import { PrimaryButton } from "@/src/ui";
 import { colors, spacing, font, radius, shadow } from "@/src/theme";
@@ -22,18 +22,6 @@ type Report = {
 function monthLabel(month: string) {
   const [y, m] = month.split("-").map(Number);
   return new Date(y, m - 1, 1).toLocaleDateString(undefined, { month: "long", year: "numeric" });
-}
-
-function buildCsv(r: Report) {
-  const lines = [
-    `Attendance & Collections Report - ${monthLabel(r.month)}`,
-    "",
-    "Technician,Present Days,Jobs Completed,Amount Collected",
-    ...r.technicians.map((t) => `${t.name.replace(/,/g, " ")},${t.present_days},${t.jobs_completed},${t.collected.toFixed(2)}`),
-    "",
-    `TOTAL,${r.totals.present_records},${r.totals.jobs_completed},${r.totals.collected.toFixed(2)}`,
-  ];
-  return lines.join("\n");
 }
 
 function buildSummary(r: Report) {
@@ -70,25 +58,29 @@ export default function MonthlyReport() {
     load();
   }, [load]);
 
-  const shareCsv = async () => {
+  const shareExcel = async () => {
     if (!report) return;
     setSharing(true);
     try {
-      const csv = buildCsv(report);
+      const authToken = await getToken();
+      const url = `${API}/reports/attendance.xlsx?month=${report.month}&token=${encodeURIComponent(authToken)}`;
       if (Platform.OS === "web") {
-        await Share.share({ message: csv });
-        toast("Report ready", "success");
+        if (typeof window !== "undefined") window.open(url, "_blank");
+        toast("Excel download started", "success");
         return;
       }
-      const uri = `${FileSystem.documentDirectory}attendance-${report.month}.csv`;
-      await FileSystem.writeAsStringAsync(uri, csv);
+      const fileUri = `${FileSystem.documentDirectory}attendance-${report.month}.xlsx`;
+      const res = await FileSystem.downloadAsync(url, fileUri);
       if (await Sharing.isAvailableAsync()) {
-        await Sharing.shareAsync(uri, { mimeType: "text/csv", dialogTitle: "Share report" });
+        await Sharing.shareAsync(res.uri, {
+          mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          dialogTitle: "Share attendance Excel",
+        });
       } else {
-        await Share.share({ message: csv });
+        toast("Saved to app files", "success");
       }
     } catch (e: any) {
-      toast(e.message || "Could not share", "error");
+      toast(e.message || "Could not export", "error");
     } finally {
       setSharing(false);
     }
@@ -164,7 +156,7 @@ export default function MonthlyReport() {
           <Text style={styles.secondaryText}>Summary</Text>
         </Pressable>
         <View style={{ flex: 1 }}>
-          <PrimaryButton title="Export CSV" icon="share-outline" onPress={shareCsv} loading={sharing} testID="export-csv-button" />
+          <PrimaryButton title="Export Excel" icon="download-outline" onPress={shareExcel} loading={sharing} testID="export-excel-button" />
         </View>
       </View>
     </View>

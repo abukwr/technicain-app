@@ -1,5 +1,7 @@
 import os
 import uuid
+import io
+import math
 import logging
 from pathlib import Path
 from datetime import datetime, timezone, timedelta
@@ -179,6 +181,13 @@ class AttendanceCreate(BaseModel):
     latitude: Optional[float] = None
     longitude: Optional[float] = None
     address: Optional[str] = ""
+
+
+class SiteCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    latitude: float
+    longitude: float
+    radius: int = 200  # meters
 
 
 class AssignmentCreate(BaseModel):
@@ -458,6 +467,45 @@ async def require_technician(user: dict = Depends(get_current_user)) -> dict:
     return user
 
 
+def _haversine_m(lat1, lon1, lat2, lon2) -> float:
+    r = 6371000.0
+    p1 = math.radians(lat1)
+    p2 = math.radians(lat2)
+    dphi = math.radians(lat2 - lat1)
+    dlmb = math.radians(lon2 - lon1)
+    a = math.sin(dphi / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dlmb / 2) ** 2
+    return 2 * r * math.asin(math.sqrt(a))
+
+
+# ----- Attendance sites (geofence) -----
+@api_router.get("/sites")
+async def list_sites(user: dict = Depends(get_current_user)):
+    return await db.sites.find({}, {"_id": 0}).sort("name", 1).to_list(200)
+
+
+@api_router.post("/sites", status_code=201)
+async def create_site(body: SiteCreate, master: dict = Depends(require_master)):
+    doc = {
+        "id": str(uuid.uuid4()),
+        "name": body.name.strip(),
+        "latitude": body.latitude,
+        "longitude": body.longitude,
+        "radius": max(20, int(body.radius)),
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    }
+    await db.sites.insert_one(doc.copy())
+    doc.pop("_id", None)
+    return doc
+
+
+@api_router.delete("/sites/{site_id}")
+async def delete_site(site_id: str, master: dict = Depends(require_master)):
+    res = await db.sites.delete_one({"id": site_id})
+    if res.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Site not found")
+    return {"ok": True}
+
+
 @api_router.post("/attendance", status_code=201)
 async def mark_attendance(body: AttendanceCreate, user: dict = Depends(require_technician)):
     now = datetime.now(timezone.utc)
@@ -465,6 +513,29 @@ async def mark_attendance(body: AttendanceCreate, user: dict = Depends(require_t
     existing = await db.attendance.find_one({"technician_id": user["id"], "date": today})
     if existing:
         raise HTTPException(status_code=409, detail="Attendance already marked for today")
+
+    # Geofence enforcement: if any sites are defined, technician must be within one.
+    sites = await db.sites.find({}, {"_id": 0}).to_list(200)
+    matched_site = None
+    if sites:
+        if body.latitude is None or body.longitude is None:
+            raise HTTPException(status_code=422, detail="Location is required to mark attendance")
+        for s in sites:
+            dist = _haversine_m(body.latitude, body.longitude, s["latitude"], s["longitude"])
+            if dist <= s["radius"]:
+                matched_site = s
+                break
+        if not matched_site:
+            nearest = min(
+                sites,
+                key=lambda s: _haversine_m(body.latitude, body.longitude, s["latitude"], s["longitude"]),
+            )
+            nd = int(_haversine_m(body.latitude, body.longitude, nearest["latitude"], nearest["longitude"]))
+            raise HTTPException(
+                status_code=422,
+                detail=f"You are {nd}m from '{nearest['name']}'. Move within {nearest['radius']}m to check in.",
+            )
+
     doc = {
         "id": str(uuid.uuid4()),
         "technician_id": user["id"],
@@ -475,6 +546,8 @@ async def mark_attendance(body: AttendanceCreate, user: dict = Depends(require_t
         "latitude": body.latitude,
         "longitude": body.longitude,
         "address": body.address or "",
+        "site_id": matched_site["id"] if matched_site else None,
+        "site_name": matched_site["name"] if matched_site else None,
         "created_at": now.isoformat(),
     }
     await db.attendance.insert_one(doc.copy())
@@ -518,6 +591,25 @@ async def attendance_all(month: Optional[str] = Query(None), master: dict = Depe
             "records": recs,
         })
     return {"month": month, "total_present_records": len(records), "technicians": summary}
+
+
+@api_router.get("/attendance/technician/{tech_id}")
+async def attendance_technician(tech_id: str, month: Optional[str] = Query(None), master: dict = Depends(require_master)):
+    if not month:
+        month = datetime.now(timezone.utc).strftime("%Y-%m")
+    tech = await db.users.find_one({"id": tech_id, "role": "technician"}, {"_id": 0})
+    if not tech:
+        raise HTTPException(status_code=404, detail="Technician not found")
+    records = await db.attendance.find(
+        {"technician_id": tech_id, "date": {"$regex": f"^{month}"}}, {"_id": 0}
+    ).sort("date", 1).to_list(100)
+    return {
+        "month": month,
+        "technician_id": tech_id,
+        "name": tech.get("name", tech["username"]),
+        "present_days": len(records),
+        "records": records,
+    }
 
 
 def _parse_amount(val) -> float:
@@ -588,6 +680,96 @@ async def monthly_report(month: Optional[str] = Query(None), master: dict = Depe
         },
         "technicians": rows,
     }
+
+
+def _build_attendance_xlsx(month: str, techs: list, records: list) -> bytes:
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill, Alignment
+
+    wb = Workbook()
+    header_font = Font(bold=True, color="FFFFFF")
+    header_fill = PatternFill("solid", fgColor="3B5546")
+
+    by_tech: dict = {}
+    for r in records:
+        by_tech.setdefault(r["technician_id"], []).append(r)
+
+    # Summary sheet
+    ws = wb.active
+    ws.title = "Summary"
+    ws.append([f"Attendance Report — {month}"])
+    ws["A1"].font = Font(bold=True, size=14)
+    ws.append([])
+    headers = ["Technician", "Present Days"]
+    ws.append(headers)
+    for c in range(1, len(headers) + 1):
+        cell = ws.cell(row=3, column=c)
+        cell.font = header_font
+        cell.fill = header_fill
+    for t in techs:
+        recs = by_tech.get(t["id"], [])
+        ws.append([t.get("name", t["username"]), len(recs)])
+    ws.column_dimensions["A"].width = 28
+    ws.column_dimensions["B"].width = 14
+
+    # Details sheet
+    wd = wb.create_sheet("Details")
+    dheaders = ["Technician", "Date", "Time", "Site", "Latitude", "Longitude", "Address"]
+    wd.append(dheaders)
+    for c in range(1, len(dheaders) + 1):
+        cell = wd.cell(row=1, column=c)
+        cell.font = header_font
+        cell.fill = header_fill
+    ordered = sorted(records, key=lambda r: (r.get("technician_name", ""), r.get("date", "")))
+    for r in ordered:
+        ts = r.get("timestamp", "")
+        try:
+            time_str = datetime.fromisoformat(ts).strftime("%H:%M")
+        except Exception:
+            time_str = ""
+        wd.append([
+            r.get("technician_name", ""),
+            r.get("date", ""),
+            time_str,
+            r.get("site_name") or "",
+            r.get("latitude"),
+            r.get("longitude"),
+            r.get("address", ""),
+        ])
+    widths = [26, 12, 8, 18, 12, 12, 40]
+    for i, w in enumerate(widths, start=1):
+        wd.column_dimensions[chr(64 + i)].width = w
+
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()
+
+
+@api_router.get("/reports/attendance.xlsx")
+async def export_attendance_xlsx(month: Optional[str] = Query(None), token: Optional[str] = Query(None),
+                                 authorization: Optional[str] = Header(None)):
+    # Support master auth via header (native fetch) or ?token= (web download link)
+    user_id = None
+    if authorization and authorization.lower().startswith("bearer "):
+        user_id = decode_token_id(authorization.split(" ", 1)[1])
+    elif token:
+        user_id = decode_token_id(token)
+    if not user_id:
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    user = await db.users.find_one({"id": user_id})
+    if not user or user.get("role") != "master":
+        raise HTTPException(status_code=403, detail="Master access required")
+
+    if not month:
+        month = datetime.now(timezone.utc).strftime("%Y-%m")
+    techs = await db.users.find({"role": "technician"}, {"_id": 0}).sort("name", 1).to_list(1000)
+    records = await db.attendance.find({"date": {"$regex": f"^{month}"}}, {"_id": 0}).sort("timestamp", -1).to_list(5000)
+    content = await run_in_threadpool(_build_attendance_xlsx, month, techs, records)
+    return Response(
+        content=content,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="attendance-{month}.xlsx"'},
+    )
 
 
 
