@@ -520,6 +520,76 @@ async def attendance_all(month: Optional[str] = Query(None), master: dict = Depe
     return {"month": month, "total_present_records": len(records), "technicians": summary}
 
 
+def _parse_amount(val) -> float:
+    if not val:
+        return 0.0
+    s = "".join(ch for ch in str(val) if ch.isdigit() or ch == ".")
+    try:
+        return float(s) if s else 0.0
+    except ValueError:
+        return 0.0
+
+
+@api_router.get("/reports/monthly")
+async def monthly_report(month: Optional[str] = Query(None), master: dict = Depends(require_master)):
+    if not month:
+        month = datetime.now(timezone.utc).strftime("%Y-%m")
+    techs = await db.users.find({"role": "technician"}, {"_id": 0}).sort("name", 1).to_list(1000)
+
+    # attendance counts
+    att = await db.attendance.find({"date": {"$regex": f"^{month}"}}, {"_id": 0}).to_list(3000)
+    present_by_tech: dict = {}
+    for r in att:
+        present_by_tech[r["technician_id"]] = present_by_tech.get(r["technician_id"], 0) + 1
+
+    # collections + completed jobs from assignments feedback in month
+    assignments = await db.assignments.find({}, {"_id": 0}).to_list(3000)
+    collected_by_tech: dict = {}
+    jobs_by_tech: dict = {}
+    for a in assignments:
+        fb = a.get("feedback")
+        if not fb:
+            continue
+        when = fb.get("completed_at") or fb.get("updated_at")
+        if not when or str(when)[:7] != month:
+            continue
+        tid = a.get("assignee_id")
+        collected_by_tech[tid] = collected_by_tech.get(tid, 0.0) + _parse_amount(fb.get("received_amount"))
+        if fb.get("status") == "completed":
+            jobs_by_tech[tid] = jobs_by_tech.get(tid, 0) + 1
+
+    rows = []
+    total_collected = 0.0
+    total_present = 0
+    total_jobs = 0
+    for t in techs:
+        tid = t["id"]
+        collected = round(collected_by_tech.get(tid, 0.0), 2)
+        present = present_by_tech.get(tid, 0)
+        jobs = jobs_by_tech.get(tid, 0)
+        total_collected += collected
+        total_present += present
+        total_jobs += jobs
+        rows.append({
+            "technician_id": tid,
+            "name": t.get("name", t["username"]),
+            "present_days": present,
+            "jobs_completed": jobs,
+            "collected": collected,
+        })
+
+    return {
+        "month": month,
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "totals": {
+            "present_records": total_present,
+            "jobs_completed": total_jobs,
+            "collected": round(total_collected, 2),
+        },
+        "technicians": rows,
+    }
+
+
 
 # ---------------------------------------------------------------------------
 # File upload / download

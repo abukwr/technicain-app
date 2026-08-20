@@ -53,6 +53,8 @@ export default function RootLayout() {
                 <Stack.Screen name="create-assignment" options={{ presentation: "modal" }} />
                 <Stack.Screen name="create-technician" options={{ presentation: "modal" }} />
                 <Stack.Screen name="signature" options={{ presentation: "modal" }} />
+                <Stack.Screen name="monthly-report" options={{ presentation: "modal" }} />
+                <Stack.Screen name="attendance-map" />
                 <Stack.Screen name="assignment/[id]" />
               </Stack>
             </AuthProvider>

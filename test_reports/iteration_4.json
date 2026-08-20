@@ -1,0 +1,39 @@
+{
+  "summary": "Iter4: verified new endpoints + screens for Attendance Map and Monthly Export. Backend: 13/13 pytest pass in test_reports_monthly.py — GET /api/reports/monthly returns {month, generated_at, totals{present_records,jobs_completed,collected}, technicians[]}; master-only (403 for technician, 401/403 without token); defaults to current month when no param; empty month (2000-01) returns zeros; totals equal per-tech sums; creating a completed feedback with received_amount=100.50 increments jobs_completed by 1 and collected by 100.50 for that tech; attendance records still expose latitude/longitude/selfie_path for the map. Regression: iter3 test suite (11/11) also still green — login (both roles), assignment create/edit/delete, search, digest all work. Frontend web bundles cleanly (login renders, no red-screen), master Attendance tab shows both open-map-button and open-report-button, attendance-map screen loads the web fallback list with 1 pin (Test Tech, Bengaluru 12.97160, 77.59460) and no bundling error, monthly-report screen renders 'August 2026' label, three stat cards (Check-ins=1, Jobs done=3, Collected=222), report-table with 16 report-row-<id> rows (Test Tech row shows 1 day / 1 job / 222.22), plus export-csv-button and share-summary-button in the footer. Only 2 console warnings: 404s for a selfie thumbnail (test seed uses a synthetic path) — non-blocking. Pre-existing RN-web deprecations (shadow*, pointerEvents) still present.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": [
+      {"component": "theme shadows", "issue": "Console warning: '\"shadow*\" style props are deprecated. Use \"boxShadow\".' (pre-existing, non-blocking). Reference: /app/frontend/src/theme.ts"},
+      {"component": "3rd-party lib", "issue": "Console warning: 'props.pointerEvents is deprecated. Use style.pointerEvents.' (pre-existing, non-blocking)."}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_reports_monthly.py",
+    "/app/test_reports/pytest/pytest_iter4.xml",
+    "/app/backend/tests/test_attendance_and_feedback_amount.py"
+  ],
+  "action_items": [
+    "OPTIONAL: prior test runs leaked a lot of TEST_* technician users (Abhishek, Other, TEST TEST_techA_*, TEST TEST_techB_*, UITEST Tech...) visible in the Monthly Report table. Consider a manual cleanup or add a teardown that deletes technicians with 'TEST_' prefix in test fixtures.",
+    "OPTIONAL: server.py is now exactly 700 lines — at the split threshold. Consider extracting attendance + reports endpoints into their own router module.",
+    "OPTIONAL: expo-file-system/legacy import in monthly-report.tsx works but is the deprecated shim — migrate to the new expo-file-system API when convenient.",
+    "OPTIONAL: 404s for /api/files/<selfie_path> in report/map browser — the seed selfie_path used in backend test does not exist in object storage. Real device flow uploads via /api/upload first, so this is only a test-data artefact."
+  ],
+  "critical_code_review_comments": [
+    "Platform split is done correctly: app/attendance-map.tsx imports @/src/AttendanceMapView (no direct react-native-maps), Metro resolves to .native.tsx / .web.tsx automatically. Web bundle now compiles.",
+    "reports/monthly uses string prefix match on completed_at/updated_at ('str(when)[:7] == month') — works because timestamps are ISO strings; would need adjustment if the field ever becomes a datetime.",
+    "_parse_amount strips any non-numeric character keeping first '.', so '₹1,250.75' → 1250.75; edge case: '12.34.56' becomes '12.3456' and float() succeeds → 12.3456. Minor cleanliness issue, not a bug.",
+    "Report totals include only completed jobs (collected is summed for ANY feedback with a completed_at/updated_at in month, regardless of status). This matches the endpoint contract described in the PRD — flagged only so it's an explicit product decision.",
+    "monthly-report.tsx imports `shadow` from theme but never uses it — minor unused import.",
+    "All new endpoints correctly protected: require_master gate returns 403 for technician; 401/403 without token."
+  ],
+  "updated_files": ["/app/backend/tests/test_reports_monthly.py (new)"],
+  "success_rate": {"backend": "100% (13/13 new + 11/11 iter3 regression)", "frontend": "100% for web-renderable flows (native map + native CSV sharing not testable in headless browser, as expected)"},
+  "seed_data_creation": "Existing tech1 attendance record (Bengaluru, KA, 12.9716/77.5946) + 'Fix HVAC' feedback with received_amount=222.22 from iter3 was reused. Iter4 test created and deleted transient assignments (title prefix TEST_report_*, TEST_regression_edit*, TEST_search_uniqueSalmon) — all cleaned up in test teardown.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Master creds: aura/aura.4847. Tech creds: tech1/tech1234. New endpoints: GET /api/reports/monthly?month=YYYY-MM (master-only). New screens: /attendance-map?month=... and /monthly-report?month=... (both pushed from master Attendance header via open-map-button / open-report-button). Report testIDs: report-table, report-row-<techId>, export-csv-button, share-summary-button, close-button. Map testIDs (web fallback): map-pin-<recordId>, back-button. On native, additional testID map-selected-card. Web selfie thumbnails will 404 if the seed used a synthetic selfie_path (harmless). Bundle regression: web builds without react-native-maps because the map is isolated in AttendanceMapView.native.tsx (metro picks .web.tsx on web).",
+  "rca_of_issue": "No open issues."
+}

@@ -10,7 +10,7 @@ import {
 } from "react-native";
 import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
-import { useFocusEffect } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { apiJson, fileUrl } from "@/src/api";
@@ -57,6 +57,7 @@ export default function MasterAttendance() {
   const { token } = useAuth();
   const toast = useToast();
   const insets = useSafeAreaInsets();
+  const router = useRouter();
 
   const [month, setMonth] = useState(currentMonth());
   const [data, setData] = useState<MonthData | null>(null);
@@ -90,6 +91,24 @@ export default function MasterAttendance() {
     <View style={[styles.container, { paddingTop: insets.top }]}>
       <View style={styles.header}>
         <Text style={styles.h1}>Attendance</Text>
+        <View style={styles.headerActions}>
+          <Pressable
+            testID="open-map-button"
+            onPress={() => router.push(`/attendance-map?month=${month}`)}
+            style={styles.headerBtn}
+            hitSlop={8}
+          >
+            <Ionicons name="map-outline" size={20} color={colors.brandPrimary} />
+          </Pressable>
+          <Pressable
+            testID="open-report-button"
+            onPress={() => router.push(`/monthly-report?month=${month}`)}
+            style={styles.headerBtn}
+            hitSlop={8}
+          >
+            <Ionicons name="share-outline" size={20} color={colors.brandPrimary} />
+          </Pressable>
+        </View>
       </View>
 
       <View style={styles.monthNav}>
@@ -163,7 +182,9 @@ export default function MasterAttendance() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.surface },
-  header: { paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.sm },
+  header: { paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.sm, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  headerActions: { flexDirection: "row", gap: spacing.sm },
+  headerBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.brandTertiary, alignItems: "center", justifyContent: "center" },
   h1: { fontSize: font["2xl"], fontWeight: "800", color: colors.onSurface },
   monthNav: {
     flexDirection: "row",
