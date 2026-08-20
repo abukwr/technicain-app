@@ -2,6 +2,7 @@ import React, { useCallback, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
+  Modal,
   Pressable,
   RefreshControl,
   StyleSheet,
@@ -16,7 +17,7 @@ import { Platform } from "react-native";
 
 import { apiJson } from "@/src/api";
 import { useToast } from "@/src/toast";
-import { Avatar, EmptyState } from "@/src/ui";
+import { Avatar, EmptyState, PrimaryButton } from "@/src/ui";
 import { colors, spacing, font, radius, shadow } from "@/src/theme";
 
 type Tech = {
@@ -34,6 +35,10 @@ export default function Technicians() {
   const [items, setItems] = useState<Tech[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [selectionMode, setSelectionMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [confirmVisible, setConfirmVisible] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -53,10 +58,94 @@ export default function Technicians() {
     }, [load])
   );
 
+  const enterSelection = (id: string) => {
+    if (Platform.OS !== "web") Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    setSelectionMode(true);
+    setSelectedIds(new Set([id]));
+  };
+  const toggleSelect = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+  const exitSelection = () => {
+    setSelectionMode(false);
+    setSelectedIds(new Set());
+  };
+  const deleteSelected = async () => {
+    setDeleting(true);
+    try {
+      const ids = Array.from(selectedIds);
+      const res = await apiJson<{ deleted: number }>("/technicians/bulk-delete", {
+        method: "POST",
+        body: JSON.stringify({ ids }),
+      });
+      toast(`${res.deleted} technician${res.deleted === 1 ? "" : "s"} deleted`, "success");
+      setConfirmVisible(false);
+      exitSelection();
+      load();
+    } catch (e: any) {
+      toast(e.message || "Failed to delete", "error");
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const renderItem = ({ item }: { item: Tech }) => {
+    const selected = selectedIds.has(item.id);
+    return (
+      <Pressable
+        testID={`technician-row-${item.id}`}
+        onPress={() => (selectionMode ? toggleSelect(item.id) : undefined)}
+        onLongPress={() => enterSelection(item.id)}
+        delayLongPress={300}
+        style={[styles.row, selected && styles.rowSelected]}
+      >
+        {selectionMode ? (
+          <Ionicons
+            name={selected ? "checkmark-circle" : "ellipse-outline"}
+            size={24}
+            color={selected ? colors.brandPrimary : colors.borderStrong}
+          />
+        ) : null}
+        <Avatar name={item.name} />
+        <View style={{ flex: 1 }}>
+          <Text style={styles.name}>{item.name}</Text>
+          <Text style={styles.username}>@{item.username}</Text>
+        </View>
+        <View style={styles.countBadge}>
+          <Text style={styles.countText}>{item.active_count}</Text>
+          <Text style={styles.countLabel}>active</Text>
+        </View>
+      </Pressable>
+    );
+  };
+
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
       <View style={styles.header}>
-        <Text style={styles.title}>Technicians</Text>
+        {selectionMode ? (
+          <>
+            <Pressable testID="cancel-selection-button" onPress={exitSelection} style={styles.iconBtn} hitSlop={10}>
+              <Ionicons name="close" size={22} color={colors.onSurfaceTertiary} />
+            </Pressable>
+            <Text style={styles.selCount}>{selectedIds.size} selected</Text>
+            <View style={{ flex: 1 }} />
+          </>
+        ) : (
+          <>
+            <Text style={styles.title}>Technicians</Text>
+            <View style={{ flex: 1 }} />
+            {items.length > 0 ? (
+              <Pressable testID="select-mode-button" onPress={() => setSelectionMode(true)} style={styles.iconBtn} hitSlop={10}>
+                <Ionicons name="checkmark-done-outline" size={22} color={colors.onSurfaceTertiary} />
+              </Pressable>
+            ) : null}
+          </>
+        )}
       </View>
 
       {loading ? (
@@ -67,19 +156,7 @@ export default function Technicians() {
         <FlatList
           data={items}
           keyExtractor={(i) => i.id}
-          renderItem={({ item }) => (
-            <View style={styles.row} testID={`technician-row-${item.id}`}>
-              <Avatar name={item.name} />
-              <View style={{ flex: 1 }}>
-                <Text style={styles.name}>{item.name}</Text>
-                <Text style={styles.username}>@{item.username}</Text>
-              </View>
-              <View style={styles.countBadge}>
-                <Text style={styles.countText}>{item.active_count}</Text>
-                <Text style={styles.countLabel}>active</Text>
-              </View>
-            </View>
-          )}
+          renderItem={renderItem}
           contentContainerStyle={{
             padding: spacing.lg,
             paddingBottom: insets.bottom + 120,
@@ -106,24 +183,61 @@ export default function Technicians() {
         />
       )}
 
-      <Pressable
-        testID="create-technician-fab"
-        onPress={() => {
-          if (Platform.OS !== "web") Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-          router.push("/create-technician");
-        }}
-        style={({ pressed }) => [styles.fab, { bottom: insets.bottom + spacing.lg }, pressed && { opacity: 0.9 }]}
-      >
-        <Ionicons name="person-add" size={24} color={colors.onBrandPrimary} />
-      </Pressable>
+      {!selectionMode ? (
+        <Pressable
+          testID="create-technician-fab"
+          onPress={() => {
+            if (Platform.OS !== "web") Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+            router.push("/create-technician");
+          }}
+          style={({ pressed }) => [styles.fab, { bottom: insets.bottom + spacing.lg }, pressed && { opacity: 0.9 }]}
+        >
+          <Ionicons name="person-add" size={24} color={colors.onBrandPrimary} />
+        </Pressable>
+      ) : (
+        <View style={[styles.deleteBar, { paddingBottom: Math.max(insets.bottom, spacing.md) }]}>
+          <PrimaryButton
+            title={selectedIds.size > 0 ? `Delete ${selectedIds.size}` : "Select technicians to delete"}
+            icon="trash-outline"
+            variant="danger"
+            disabled={selectedIds.size === 0}
+            onPress={() => setConfirmVisible(true)}
+            testID="delete-selected-button"
+          />
+        </View>
+      )}
+
+      <Modal visible={confirmVisible} transparent animationType="fade" onRequestClose={() => setConfirmVisible(false)}>
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalCard} testID="delete-confirm-modal">
+            <View style={styles.modalIcon}>
+              <Ionicons name="trash" size={26} color={colors.error} />
+            </View>
+            <Text style={styles.modalTitle}>
+              Delete {selectedIds.size} technician{selectedIds.size === 1 ? "" : "s"}?
+            </Text>
+            <Text style={styles.modalSub}>Their attendance records will also be removed. This cannot be undone.</Text>
+            <View style={styles.modalActions}>
+              <Pressable testID="cancel-delete-button" onPress={() => setConfirmVisible(false)} style={styles.modalCancel}>
+                <Text style={styles.modalCancelText}>Cancel</Text>
+              </Pressable>
+              <View style={{ flex: 1 }}>
+                <PrimaryButton title="Delete" variant="danger" loading={deleting} onPress={deleteSelected} testID="confirm-delete-button" />
+              </View>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.surface },
-  header: { paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.md },
+  header: { flexDirection: "row", alignItems: "center", paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.md },
   title: { fontSize: font["2xl"], fontWeight: "800", color: colors.onSurface },
+  selCount: { fontSize: font.xl, fontWeight: "800", color: colors.onSurface, marginLeft: spacing.md },
+  iconBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.surfaceTertiary, alignItems: "center", justifyContent: "center" },
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
   row: {
     flexDirection: "row",
@@ -136,6 +250,7 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     ...shadow.card,
   },
+  rowSelected: { borderColor: colors.brandPrimary, backgroundColor: colors.brandTertiary },
   name: { fontSize: font.lg, fontWeight: "700", color: colors.onSurface },
   username: { fontSize: font.base, color: colors.onSurfaceMuted, marginTop: 2 },
   countBadge: { alignItems: "center", backgroundColor: colors.brandTertiary, borderRadius: radius.md, paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
@@ -152,4 +267,23 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     ...shadow.float,
   },
+  deleteBar: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.md,
+    backgroundColor: colors.surface,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
+  modalOverlay: { flex: 1, backgroundColor: "rgba(28,28,30,0.5)", alignItems: "center", justifyContent: "center", padding: spacing.xl },
+  modalCard: { width: "100%", maxWidth: 380, backgroundColor: colors.surfaceSecondary, borderRadius: radius.lg, padding: spacing.xl, alignItems: "center", gap: spacing.sm },
+  modalIcon: { width: 56, height: 56, borderRadius: 28, backgroundColor: "#F7DED9", alignItems: "center", justifyContent: "center", marginBottom: spacing.xs },
+  modalTitle: { fontSize: font.xl, fontWeight: "800", color: colors.onSurface, textAlign: "center" },
+  modalSub: { fontSize: font.base, color: colors.onSurfaceMuted, textAlign: "center" },
+  modalActions: { flexDirection: "row", alignItems: "center", gap: spacing.md, marginTop: spacing.md, alignSelf: "stretch" },
+  modalCancel: { height: 52, paddingHorizontal: spacing.xl, borderRadius: radius.md, backgroundColor: colors.surfaceTertiary, alignItems: "center", justifyContent: "center" },
+  modalCancelText: { fontSize: font.lg, fontWeight: "700", color: colors.onSurface },
 });

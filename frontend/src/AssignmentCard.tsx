@@ -63,17 +63,42 @@ export function assignmentMatches(item: Assignment, q: string): boolean {
   return haystack.includes(query);
 }
 
-export default function AssignmentCard({ item, showAssignee }: { item: Assignment; showAssignee?: boolean }) {
+export default function AssignmentCard({
+  item,
+  showAssignee,
+  selectable,
+  selected,
+  onToggle,
+  onLongPress,
+}: {
+  item: Assignment;
+  showAssignee?: boolean;
+  selectable?: boolean;
+  selected?: boolean;
+  onToggle?: (id: string) => void;
+  onLongPress?: (id: string) => void;
+}) {
   const router = useRouter();
   const due = formatDate(item.due_date);
   return (
     <Pressable
       testID={`assignment-card-${item.id}`}
-      onPress={() => router.push(`/assignment/${item.id}`)}
-      style={({ pressed }) => [styles.card, pressed && { opacity: 0.85 }]}
+      onPress={() => (selectable ? onToggle?.(item.id) : router.push(`/assignment/${item.id}`))}
+      onLongPress={() => onLongPress?.(item.id)}
+      delayLongPress={300}
+      style={({ pressed }) => [styles.card, selected && styles.cardSelected, pressed && { opacity: 0.85 }]}
     >
       <View style={styles.topRow}>
-        <PriorityChip priority={item.priority} />
+        <View style={styles.topLeft}>
+          {selectable ? (
+            <Ionicons
+              name={selected ? "checkmark-circle" : "ellipse-outline"}
+              size={22}
+              color={selected ? colors.brandPrimary : colors.borderStrong}
+            />
+          ) : null}
+          <PriorityChip priority={item.priority} />
+        </View>
         <StatusChip status={item.status} />
       </View>
       <Text style={styles.title} numberOfLines={2}>
@@ -133,7 +158,9 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     ...shadow.card,
   },
+  cardSelected: { borderColor: colors.brandPrimary, backgroundColor: colors.brandTertiary },
   topRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  topLeft: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   title: { fontSize: font.lg, fontWeight: "700", color: colors.onSurface, lineHeight: 22 },
   metaRow: { flexDirection: "row", alignItems: "center", gap: 5 },
   meta: { fontSize: font.base, color: colors.onSurfaceMuted, flexShrink: 1 },

@@ -167,6 +167,10 @@ class TechnicianCreate(BaseModel):
     name: str = Field(min_length=1, max_length=120)
 
 
+class BulkDelete(BaseModel):
+    ids: List[str]
+
+
 class Feedback(BaseModel):
     status: str
     notes: Optional[str] = ""
@@ -255,6 +259,25 @@ async def list_technicians(master: dict = Depends(require_master)):
         )
         result.append(pu)
     return result
+
+
+@api_router.post("/technicians/bulk-delete")
+async def bulk_delete_technicians(body: BulkDelete, master: dict = Depends(require_master)):
+    if not body.ids:
+        return {"deleted": 0}
+    res = await db.users.delete_many({"id": {"$in": body.ids}, "role": "technician"})
+    # Clean up their attendance records
+    await db.attendance.delete_many({"technician_id": {"$in": body.ids}})
+    return {"deleted": res.deleted_count}
+
+
+@api_router.delete("/technicians/{tech_id}")
+async def delete_technician(tech_id: str, master: dict = Depends(require_master)):
+    res = await db.users.delete_one({"id": tech_id, "role": "technician"})
+    if res.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Technician not found")
+    await db.attendance.delete_many({"technician_id": tech_id})
+    return {"ok": True}
 
 
 # ---------------------------------------------------------------------------
@@ -403,6 +426,14 @@ async def submit_feedback(assignment_id: str, body: Feedback, user: dict = Depen
     )
     updated = await db.assignments.find_one({"id": assignment_id}, {"_id": 0})
     return await _decorate_assignment(updated)
+
+
+@api_router.post("/assignments/bulk-delete")
+async def bulk_delete_assignments(body: BulkDelete, master: dict = Depends(require_master)):
+    if not body.ids:
+        return {"deleted": 0}
+    res = await db.assignments.delete_many({"id": {"$in": body.ids}})
+    return {"deleted": res.deleted_count}
 
 
 @api_router.delete("/assignments/{assignment_id}")
