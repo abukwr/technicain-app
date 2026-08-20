@@ -25,6 +25,7 @@ type FeedbackEntry = {
   notes: string;
   proof_count: number;
   has_signature: boolean;
+  received_amount?: string;
   completed_at?: string | null;
   updated_at?: string | null;
 };
@@ -158,8 +159,14 @@ export default function DigestScreen() {
                       {f.notes}
                     </Text>
                   ) : null}
-                  {f.proof_count > 0 || f.has_signature ? (
+                  {f.proof_count > 0 || f.has_signature || f.received_amount ? (
                     <View style={styles.entryTags}>
+                      {f.received_amount ? (
+                        <View style={[styles.tag, { backgroundColor: colors.brandTertiary }]}>
+                          <Ionicons name="cash-outline" size={13} color={colors.brandPrimary} />
+                          <Text style={[styles.tagText, { color: colors.brandPrimary }]}>{f.received_amount}</Text>
+                        </View>
+                      ) : null}
                       {f.proof_count > 0 ? (
                         <View style={styles.tag}>
                           <Ionicons name="image-outline" size={13} color={colors.onSurfaceMuted} />

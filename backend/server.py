@@ -170,7 +170,15 @@ class Feedback(BaseModel):
     notes: Optional[str] = ""
     proof_photos: List[str] = []
     signature: Optional[str] = None
+    received_amount: Optional[str] = ""
     completed_at: Optional[str] = None
+
+
+class AttendanceCreate(BaseModel):
+    selfie_path: str
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
+    address: Optional[str] = ""
 
 
 class AssignmentCreate(BaseModel):
@@ -181,6 +189,11 @@ class AssignmentCreate(BaseModel):
     due_date: Optional[str] = None
     assignee_id: str
     photos: List[str] = []
+    customer_name: Optional[str] = ""
+    brand: Optional[str] = ""
+    model: Optional[str] = ""
+    warranty_status: Optional[str] = None  # in_warranty | amc | out_of_warranty
+    service_charges: Optional[str] = ""
 
 
 # ---------------------------------------------------------------------------
@@ -259,6 +272,11 @@ async def create_assignment(body: AssignmentCreate, master: dict = Depends(requi
         "due_date": body.due_date,
         "assignee_id": body.assignee_id,
         "photos": body.photos,
+        "customer_name": body.customer_name or "",
+        "brand": body.brand or "",
+        "model": body.model or "",
+        "warranty_status": body.warranty_status,
+        "service_charges": body.service_charges or "",
         "status": "pending",
         "feedback": None,
         "created_by": master["id"],
@@ -296,6 +314,11 @@ class AssignmentUpdate(BaseModel):
     due_date: Optional[str] = None
     assignee_id: Optional[str] = None
     photos: Optional[List[str]] = None
+    customer_name: Optional[str] = None
+    brand: Optional[str] = None
+    model: Optional[str] = None
+    warranty_status: Optional[str] = None
+    service_charges: Optional[str] = None
 
 
 @api_router.put("/assignments/{assignment_id}")
@@ -320,6 +343,16 @@ async def update_assignment(assignment_id: str, body: AssignmentUpdate, master: 
         updates["due_date"] = body.due_date
     if body.photos is not None:
         updates["photos"] = body.photos
+    if body.customer_name is not None:
+        updates["customer_name"] = body.customer_name
+    if body.brand is not None:
+        updates["brand"] = body.brand
+    if body.model is not None:
+        updates["model"] = body.model
+    if body.service_charges is not None:
+        updates["service_charges"] = body.service_charges
+    if body.warranty_status is not None or "warranty_status" in body.model_fields_set:
+        updates["warranty_status"] = body.warranty_status
     if body.assignee_id is not None and body.assignee_id != a.get("assignee_id"):
         tech = await db.users.find_one({"id": body.assignee_id, "role": "technician"})
         if not tech:
@@ -351,6 +384,7 @@ async def submit_feedback(assignment_id: str, body: Feedback, user: dict = Depen
         "notes": body.notes or "",
         "proof_photos": body.proof_photos,
         "signature": body.signature,
+        "received_amount": body.received_amount or "",
         "completed_at": completed_at,
         "updated_at": datetime.now(timezone.utc).isoformat(),
         "submitted_by": user["id"],
@@ -399,6 +433,7 @@ async def digest(master: dict = Depends(require_master)):
                 "notes": fb.get("notes", ""),
                 "proof_count": len(fb.get("proof_photos", []) or []),
                 "has_signature": bool(fb.get("signature")),
+                "received_amount": fb.get("received_amount", ""),
                 "completed_at": fb.get("completed_at"),
                 "updated_at": fb.get("updated_at"),
             })
@@ -412,6 +447,78 @@ async def digest(master: dict = Depends(require_master)):
         "awaiting_feedback": totals["total"] - len(with_feedback),
         "recent_feedback": with_feedback[:30],
     }
+
+
+# ---------------------------------------------------------------------------
+# Attendance
+# ---------------------------------------------------------------------------
+async def require_technician(user: dict = Depends(get_current_user)) -> dict:
+    if user["role"] != "technician":
+        raise HTTPException(status_code=403, detail="Technician access required")
+    return user
+
+
+@api_router.post("/attendance", status_code=201)
+async def mark_attendance(body: AttendanceCreate, user: dict = Depends(require_technician)):
+    now = datetime.now(timezone.utc)
+    today = now.date().isoformat()
+    existing = await db.attendance.find_one({"technician_id": user["id"], "date": today})
+    if existing:
+        raise HTTPException(status_code=409, detail="Attendance already marked for today")
+    doc = {
+        "id": str(uuid.uuid4()),
+        "technician_id": user["id"],
+        "technician_name": user.get("name", user["username"]),
+        "date": today,
+        "timestamp": now.isoformat(),
+        "selfie_path": body.selfie_path,
+        "latitude": body.latitude,
+        "longitude": body.longitude,
+        "address": body.address or "",
+        "created_at": now.isoformat(),
+    }
+    await db.attendance.insert_one(doc.copy())
+    doc.pop("_id", None)
+    return doc
+
+
+@api_router.get("/attendance/today")
+async def attendance_today(user: dict = Depends(require_technician)):
+    today = datetime.now(timezone.utc).date().isoformat()
+    rec = await db.attendance.find_one({"technician_id": user["id"], "date": today}, {"_id": 0})
+    return {"marked": rec is not None, "record": rec}
+
+
+@api_router.get("/attendance/me")
+async def attendance_me(month: Optional[str] = Query(None), user: dict = Depends(require_technician)):
+    if not month:
+        month = datetime.now(timezone.utc).strftime("%Y-%m")
+    records = await db.attendance.find(
+        {"technician_id": user["id"], "date": {"$regex": f"^{month}"}}, {"_id": 0}
+    ).sort("date", -1).to_list(100)
+    return {"month": month, "present_days": len(records), "records": records}
+
+
+@api_router.get("/attendance")
+async def attendance_all(month: Optional[str] = Query(None), master: dict = Depends(require_master)):
+    if not month:
+        month = datetime.now(timezone.utc).strftime("%Y-%m")
+    techs = await db.users.find({"role": "technician"}, {"_id": 0}).sort("name", 1).to_list(1000)
+    records = await db.attendance.find({"date": {"$regex": f"^{month}"}}, {"_id": 0}).sort("timestamp", -1).to_list(2000)
+    by_tech: dict = {}
+    for r in records:
+        by_tech.setdefault(r["technician_id"], []).append(r)
+    summary = []
+    for t in techs:
+        recs = by_tech.get(t["id"], [])
+        summary.append({
+            "technician_id": t["id"],
+            "name": t.get("name", t["username"]),
+            "present_days": len(recs),
+            "records": recs,
+        })
+    return {"month": month, "total_present_records": len(records), "technicians": summary}
+
 
 
 # ---------------------------------------------------------------------------

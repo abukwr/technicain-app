@@ -17,6 +17,11 @@ export type Assignment = {
   photos: string[];
   status: string;
   feedback?: any;
+  customer_name?: string;
+  brand?: string;
+  model?: string;
+  warranty_status?: string | null;
+  service_charges?: string;
 };
 
 function formatDate(d?: string | null) {
@@ -28,6 +33,34 @@ function formatDate(d?: string | null) {
   } catch {
     return d;
   }
+}
+
+export function assignmentMatches(item: Assignment, q: string): boolean {
+  const query = q.trim().toLowerCase();
+  if (!query) return true;
+  const warrantyLabels: Record<string, string> = {
+    in_warranty: "in warranty",
+    amc: "amc",
+    out_of_warranty: "out of warranty",
+  };
+  const haystack = [
+    item.title,
+    item.description,
+    item.location,
+    item.customer_name,
+    item.brand,
+    item.model,
+    item.service_charges,
+    item.assignee_name,
+    item.priority,
+    item.status,
+    item.warranty_status ? warrantyLabels[item.warranty_status] : "",
+    item.feedback?.notes,
+  ]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase();
+  return haystack.includes(query);
 }
 
 export default function AssignmentCard({ item, showAssignee }: { item: Assignment; showAssignee?: boolean }) {
@@ -46,6 +79,14 @@ export default function AssignmentCard({ item, showAssignee }: { item: Assignmen
       <Text style={styles.title} numberOfLines={2}>
         {item.title}
       </Text>
+      {item.customer_name ? (
+        <View style={styles.metaRow}>
+          <Ionicons name="person-circle-outline" size={15} color={colors.onSurfaceMuted} />
+          <Text style={styles.meta} numberOfLines={1}>
+            {item.customer_name}
+          </Text>
+        </View>
+      ) : null}
       {item.location ? (
         <View style={styles.metaRow}>
           <Ionicons name="location-outline" size={15} color={colors.onSurfaceMuted} />

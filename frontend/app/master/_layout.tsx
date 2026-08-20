@@ -41,6 +41,13 @@ export default function MasterLayout() {
         }}
       />
       <Tabs.Screen
+        name="attendance"
+        options={{
+          title: "Attendance",
+          tabBarIcon: ({ color, size }) => <Ionicons name="finger-print-outline" size={size} color={color} />,
+        }}
+      />
+      <Tabs.Screen
         name="digest"
         options={{
           title: "Digest",

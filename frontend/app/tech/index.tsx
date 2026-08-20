@@ -15,8 +15,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { apiJson } from "@/src/api";
 import { useAuth } from "@/src/auth";
 import { useToast } from "@/src/toast";
-import AssignmentCard, { Assignment } from "@/src/AssignmentCard";
-import { Avatar, EmptyState } from "@/src/ui";
+import AssignmentCard, { Assignment, assignmentMatches } from "@/src/AssignmentCard";
+import { Avatar, EmptyState, SearchBar } from "@/src/ui";
 import { colors, spacing, font } from "@/src/theme";
 
 export default function TechJobs() {
@@ -28,6 +28,7 @@ export default function TechJobs() {
   const [items, setItems] = useState<Assignment[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [query, setQuery] = useState("");
 
   const load = useCallback(async () => {
     try {
@@ -48,13 +49,14 @@ export default function TechJobs() {
   );
 
   const sections = useMemo(() => {
-    const active = items.filter((i) => i.status !== "completed");
-    const done = items.filter((i) => i.status === "completed");
+    const matched = items.filter((i) => assignmentMatches(i, query));
+    const active = matched.filter((i) => i.status !== "completed");
+    const done = matched.filter((i) => i.status === "completed");
     const out: { title: string; data: Assignment[] }[] = [];
     if (active.length) out.push({ title: "Active", data: active });
     if (done.length) out.push({ title: "Completed", data: done });
     return out;
-  }, [items]);
+  }, [items, query]);
 
   const today = new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
 
@@ -74,6 +76,15 @@ export default function TechJobs() {
         <Pressable testID="tech-logout-button" onPress={onLogout} style={styles.iconBtn} hitSlop={10}>
           <Ionicons name="log-out-outline" size={22} color={colors.onSurfaceTertiary} />
         </Pressable>
+      </View>
+
+      <View style={styles.searchRow}>
+        <SearchBar
+          testID="tech-search-input"
+          value={query}
+          onChange={setQuery}
+          placeholder="Search your jobs, notes..."
+        />
       </View>
 
       {loading ? (
@@ -125,5 +136,6 @@ const styles = StyleSheet.create({
   date: { fontSize: font.base, color: colors.onSurfaceMuted, marginTop: 2 },
   iconBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.surfaceTertiary, alignItems: "center", justifyContent: "center" },
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
+  searchRow: { paddingHorizontal: spacing.lg, paddingBottom: spacing.sm },
   sectionTitle: { fontSize: font.base, fontWeight: "800", color: colors.onSurfaceMuted, textTransform: "uppercase", letterSpacing: 0.5, marginTop: spacing.sm },
 });

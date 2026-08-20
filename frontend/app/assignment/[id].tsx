@@ -35,6 +35,24 @@ function fmt(d?: string | null) {
   return date.toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 }
 
+const WARRANTY_LABEL: Record<string, string> = {
+  in_warranty: "In Warranty",
+  amc: "AMC",
+  out_of_warranty: "Out of Warranty",
+};
+
+function DetailRow({ icon, label, value }: { icon: string; label: string; value: string }) {
+  return (
+    <View style={styles.detailRow}>
+      <Ionicons name={icon as any} size={17} color={colors.brand} />
+      <Text style={styles.detailLabel}>{label}</Text>
+      <Text style={styles.detailValue} numberOfLines={2}>
+        {value}
+      </Text>
+    </View>
+  );
+}
+
 export default function AssignmentDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
@@ -51,6 +69,7 @@ export default function AssignmentDetail() {
   const [notes, setNotes] = useState("");
   const [proofPhotos, setProofPhotos] = useState<string[]>([]);
   const [signatureData, setSignatureData] = useState<string | null>(null);
+  const [receivedAmount, setReceivedAmount] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
   const load = useCallback(async () => {
@@ -62,6 +81,7 @@ export default function AssignmentDetail() {
         setNotes(data.feedback.notes || "");
         setProofPhotos(data.feedback.proof_photos || []);
         setSignatureData(data.feedback.signature || null);
+        setReceivedAmount(data.feedback.received_amount || "");
       } else {
         setStatus(data.status);
       }
@@ -94,6 +114,7 @@ export default function AssignmentDetail() {
           notes: notes.trim(),
           proof_photos: proofPhotos,
           signature: signatureData,
+          received_amount: receivedAmount.trim(),
         }),
       });
       if (Platform.OS !== "web") Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -171,6 +192,18 @@ export default function AssignmentDetail() {
           </View>
         ) : null}
 
+        {(item.customer_name || item.brand || item.model || item.warranty_status || item.service_charges) ? (
+          <View style={styles.detailsCard}>
+            {item.customer_name ? <DetailRow icon="person-outline" label="Customer" value={item.customer_name} /> : null}
+            {item.brand ? <DetailRow icon="pricetag-outline" label="Brand" value={item.brand} /> : null}
+            {item.model ? <DetailRow icon="cube-outline" label="Model" value={item.model} /> : null}
+            {item.warranty_status ? (
+              <DetailRow icon="shield-checkmark-outline" label="Warranty" value={WARRANTY_LABEL[item.warranty_status] || item.warranty_status} />
+            ) : null}
+            {item.service_charges ? <DetailRow icon="cash-outline" label="Service charges" value={item.service_charges} /> : null}
+          </View>
+        ) : null}
+
         {isMaster ? (
           <View style={styles.assigneeRow}>
             <Avatar name={item.assignee_name || "?"} size={40} />
@@ -234,6 +267,12 @@ export default function AssignmentDetail() {
                   <SignaturePreview data={fb.signature} />
                 </View>
               ) : null}
+              {fb.received_amount ? (
+                <View style={styles.block}>
+                  <Text style={styles.blockLabel}>Amount received</Text>
+                  <Text style={styles.amountText}>{fb.received_amount}</Text>
+                </View>
+              ) : null}
               {fb.completed_at ? (
                 <View style={styles.infoPill}>
                   <Ionicons name="checkmark-done" size={16} color={colors.success} />
@@ -269,6 +308,14 @@ export default function AssignmentDetail() {
               onChangeText={setNotes}
               placeholder="Add notes about the work done..."
               multiline
+            />
+            <Field
+              label="Amount received"
+              testID="feedback-amount-input"
+              value={receivedAmount}
+              onChangeText={setReceivedAmount}
+              placeholder="e.g. 150"
+              keyboardType="numeric"
             />
             <View style={styles.block}>
               <Text style={styles.blockLabel}>Proof of work</Text>
@@ -351,6 +398,23 @@ const styles = StyleSheet.create({
   block: { gap: spacing.sm },
   blockLabel: { fontSize: font.sm, fontWeight: "800", color: colors.onSurfaceMuted, textTransform: "uppercase", letterSpacing: 0.4 },
   body: { fontSize: font.lg, color: colors.onSurface, lineHeight: 24 },
+  detailsCard: {
+    backgroundColor: colors.surfaceSecondary,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingHorizontal: spacing.lg,
+  },
+  detailRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+    paddingVertical: spacing.md,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.divider,
+  },
+  detailLabel: { fontSize: font.base, color: colors.onSurfaceMuted, fontWeight: "600", width: 120 },
+  detailValue: { flex: 1, fontSize: font.base, color: colors.onSurface, fontWeight: "700", textAlign: "right" },
   assigneeRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -385,6 +449,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
   },
   awaitingText: { fontSize: font.lg, color: colors.onSurfaceMuted, fontWeight: "600" },
+  amountText: { fontSize: font["2xl"], fontWeight: "800", color: colors.success },
   signatureView: {
     height: 140,
     borderRadius: radius.md,

@@ -13,7 +13,8 @@
       "bundleIdentifier": "com.emergent.techassignmenthub.y0hzyk",
       "infoPlist": {
         "NSPhotoLibraryUsageDescription": "Attach photos to jobs and proof of work",
-        "NSCameraUsageDescription": "Take photos as proof of completed work"
+        "NSCameraUsageDescription": "Take a selfie to mark your attendance",
+        "NSLocationWhenInUseUsageDescription": "Tag your location when marking attendance"
       }
     },
     "android": {
@@ -23,7 +24,7 @@
       },
       "edgeToEdgeEnabled": true,
       "package": "com.emergent.techassignmenthub.y0hzyk",
-      "permissions": ["CAMERA", "READ_MEDIA_IMAGES"]
+      "permissions": ["CAMERA", "READ_MEDIA_IMAGES", "ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION"]
     },
     "web": {
       "bundler": "metro",
@@ -36,7 +37,13 @@
         "expo-image-picker",
         {
           "photosPermission": "Attach photos to jobs and proof of work",
-          "cameraPermission": "Take photos as proof of completed work"
+          "cameraPermission": "Take a selfie to mark your attendance"
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Tag your location when marking attendance"
         }
       ],
       [

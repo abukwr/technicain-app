@@ -1,0 +1,35 @@
+{
+  "summary": "Iteration 3: verified new features 'received_amount' in feedback + Attendance (technician mark + master monthly view). Backend: 11/11 pytest tests pass in test_attendance_and_feedback_amount.py — feedback stores/returns received_amount (POST/GET/digest), missing field defaults to ''; POST /api/attendance creates today's record, duplicate returns 409, master POST returns 403, GET /attendance/today+me work for technicians, GET /attendance?month=YYYY-MM works for master with per-tech summary and returns zeros for empty months; technician cannot call the master route (403); master and tech login still work. Frontend: (a) Tech feedback form shows 'Amount received' numeric input (feedback-amount-input), submitted 222.22 for 'Fix HVAC' and it persisted; (b) master assignment detail displays 'AMOUNT RECEIVED: 222.22' in feedback block; (c) Master Attendance tab renders month nav (month-prev navigates to July 2026, month-next disabled on current August 2026 via aria-disabled=true) and per-technician cards; (d) Tech Attendance tab renders 'Marked today' card with time + location (Bengaluru, KA) since backend test marked attendance for tech1 — native camera/GPS flow not verifiable in headless browser as expected. No new critical issues; only the two pre-existing RN-web deprecation warnings persist.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": [
+      {"component": "theme shadows", "issue": "Console warning: '\"shadow*\" style props are deprecated. Use \"boxShadow\".' (pre-existing, non-blocking). Reference: /app/frontend/src/theme.ts"},
+      {"component": "3rd-party lib", "issue": "Console warning: 'props.pointerEvents is deprecated. Use style.pointerEvents.' (pre-existing, non-blocking)."}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_attendance_and_feedback_amount.py",
+    "/app/test_reports/pytest/pytest_iter3_attendance.xml"
+  ],
+  "action_items": [
+    "OPTIONAL: migrate shadow* -> boxShadow in /app/frontend/src/theme.ts to silence RN-web deprecation warnings.",
+    "OPTIONAL: consider indexing db.attendance on (technician_id, date) for uniqueness + speed as attendance grows; current server-side check + duplicate 409 works but is racy under concurrent posts."
+  ],
+  "critical_code_review_comments": [
+    "server.py grew to 631 lines; still manageable but approaching the 700-line soft split threshold — attendance endpoints are a natural router to extract.",
+    "Attendance duplicate-check is app-level (find_one) not a unique index; two concurrent POSTs from same tech on the same day could both insert. Low risk given single-device usage; add a compound unique index (technician_id, date) to enforce at DB level.",
+    "AttendanceCreate accepts arbitrary selfie_path from client without verifying the file exists in object storage or belongs to that user. Acceptable trust-your-client model given the flow first uploads via /api/upload with auth, but worth noting.",
+    "'Month' filter uses regex '^YYYY-MM' on a string field — fine because date is stored as ISO 'YYYY-MM-DD' string; if the schema ever switches to a native Date this must change.",
+    "Master POST /api/attendance correctly 403s via require_technician; technician GET /api/attendance 403s via require_master — RBAC is consistent."
+  ],
+  "updated_files": ["/app/backend/tests/test_attendance_and_feedback_amount.py (new)"],
+  "success_rate": {"backend": "100% (11/11)", "frontend": "100% for renderable flows; native camera/GPS mark not testable in browser (expected)"},
+  "seed_data_creation": "Marked one attendance record for tech1 today (Bengaluru, KA, 12.9716/77.5946) via backend test; feedback with received_amount='222.22' persisted on the 'Fix HVAC' assignment (TEST_ prefix cleanup unnecessary — it's a pre-existing seeded job). Multiple TEST_ assignments cleaned up by teardown in fixtures.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Master creds: aura / aura.4847. Tech creds: tech1 / tech1234 (auto-created if missing). New testIDs: feedback-amount-input (assignment detail, tech submit form), mark-attendance-button (tech attendance screen, only when not yet marked today), attendance-marked-card (tech, when marked), month-prev / month-next (master attendance), attendance-tech-<id> (master), attendance-day-<techId>-<YYYY-MM-DD> (master), attendance-record-<YYYY-MM-DD> (tech). Header logout testIDs are master-logout-button and tech-logout-button (not 'logout-button'). To switch users in a browser test, clear localStorage instead of clicking those (or use their specific testIDs). Native camera + geolocation prompts DO NOT work in headless browser — mark-attendance flow must be validated via backend curl/pytest, which is already covered. Tech bottom tabs use labels 'My Jobs' and 'Attendance' (not 'Assignments').",
+  "rca_of_issue": "No unresolved issues in this iteration."
+}

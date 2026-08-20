@@ -45,6 +45,11 @@ export default function CreateAssignment() {
   const [dueDate, setDueDate] = useState<string | null>(null);
   const [assigneeId, setAssigneeId] = useState<string | null>(null);
   const [photos, setPhotos] = useState<string[]>([]);
+  const [customerName, setCustomerName] = useState("");
+  const [brand, setBrand] = useState("");
+  const [model, setModel] = useState("");
+  const [warranty, setWarranty] = useState("in_warranty");
+  const [serviceCharges, setServiceCharges] = useState("");
   const [techs, setTechs] = useState<Tech[]>([]);
   const [loadingTechs, setLoadingTechs] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -70,6 +75,11 @@ export default function CreateAssignment() {
         setDueLabel(a.due_date ? "Current" : "None");
         setAssigneeId(a.assignee_id || null);
         setPhotos(a.photos || []);
+        setCustomerName(a.customer_name || "");
+        setBrand(a.brand || "");
+        setModel(a.model || "");
+        setWarranty(a.warranty_status || "in_warranty");
+        setServiceCharges(a.service_charges || "");
       })
       .catch((e) => toast(e.message || "Failed to load assignment", "error"));
   }, [editing, id, toast]);
@@ -87,6 +97,11 @@ export default function CreateAssignment() {
         due_date: dueDate,
         assignee_id: assigneeId,
         photos,
+        customer_name: customerName.trim(),
+        brand: brand.trim(),
+        model: model.trim(),
+        warranty_status: warranty,
+        service_charges: serviceCharges.trim(),
       };
       if (editing) {
         await apiJson(`/assignments/${id}`, { method: "PUT", body: JSON.stringify(payload) });
@@ -119,6 +134,13 @@ export default function CreateAssignment() {
       >
         <Field label="Title" testID="assignment-title-input" value={title} onChangeText={setTitle} placeholder="e.g. Fix HVAC unit" />
         <Field
+          label="Customer name"
+          testID="assignment-customer-input"
+          value={customerName}
+          onChangeText={setCustomerName}
+          placeholder="e.g. John Carter"
+        />
+        <Field
           label="Description"
           testID="assignment-description-input"
           value={description}
@@ -127,11 +149,52 @@ export default function CreateAssignment() {
           multiline
         />
         <Field
-          label="Location / Address"
+          label="Address"
           testID="assignment-location-input"
           value={location}
           onChangeText={setLocation}
           placeholder="e.g. 24 Elm Street, Unit 3"
+        />
+
+        <View style={styles.twoCol}>
+          <Field
+            label="Brand"
+            testID="assignment-brand-input"
+            value={brand}
+            onChangeText={setBrand}
+            placeholder="e.g. Carrier"
+            containerStyle={{ flex: 1 }}
+          />
+          <Field
+            label="Model"
+            testID="assignment-model-input"
+            value={model}
+            onChangeText={setModel}
+            placeholder="e.g. X-200"
+            containerStyle={{ flex: 1 }}
+          />
+        </View>
+
+        <View style={{ gap: spacing.sm }}>
+          <Text style={styles.label}>Warranty status</Text>
+          <Segmented
+            testID="assignment-warranty-segment"
+            options={[
+              { label: "In Warranty", value: "in_warranty" },
+              { label: "AMC", value: "amc" },
+              { label: "Out of Warranty", value: "out_of_warranty" },
+            ]}
+            value={warranty}
+            onChange={setWarranty}
+          />
+        </View>
+
+        <Field
+          label="Service charges"
+          testID="assignment-charges-input"
+          value={serviceCharges}
+          onChangeText={setServiceCharges}
+          placeholder="e.g. $150"
         />
 
         <View style={{ gap: spacing.sm }}>
@@ -233,6 +296,7 @@ const styles = StyleSheet.create({
   title: { fontSize: font.xl, fontWeight: "800", color: colors.onSurface },
   close: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.surfaceTertiary, alignItems: "center", justifyContent: "center" },
   label: { fontSize: font.base, fontWeight: "600", color: colors.onSurfaceTertiary },
+  twoCol: { flexDirection: "row", gap: spacing.md },
   dueRow: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
   dueChip: {
     paddingHorizontal: spacing.lg,

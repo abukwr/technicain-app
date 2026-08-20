@@ -18,8 +18,8 @@ import { Platform } from "react-native";
 import { apiJson } from "@/src/api";
 import { useAuth } from "@/src/auth";
 import { useToast } from "@/src/toast";
-import AssignmentCard, { Assignment } from "@/src/AssignmentCard";
-import { EmptyState } from "@/src/ui";
+import AssignmentCard, { Assignment, assignmentMatches } from "@/src/AssignmentCard";
+import { EmptyState, SearchBar } from "@/src/ui";
 import { colors, spacing, font, radius, shadow } from "@/src/theme";
 
 const FILTERS = [
@@ -39,6 +39,7 @@ export default function MasterAssignments() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [filter, setFilter] = useState("all");
+  const [query, setQuery] = useState("");
 
   const load = useCallback(async () => {
     try {
@@ -68,7 +69,9 @@ export default function MasterAssignments() {
     router.replace("/login");
   };
 
-  const filtered = filter === "all" ? items : items.filter((i) => i.status === filter);
+  const filtered = (filter === "all" ? items : items.filter((i) => i.status === filter)).filter((i) =>
+    assignmentMatches(i, query)
+  );
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
@@ -80,6 +83,15 @@ export default function MasterAssignments() {
         <Pressable testID="master-logout-button" onPress={onLogout} style={styles.iconBtn} hitSlop={10}>
           <Ionicons name="log-out-outline" size={22} color={colors.onSurfaceTertiary} />
         </Pressable>
+      </View>
+
+      <View style={styles.searchRow}>
+        <SearchBar
+          testID="master-search-input"
+          value={query}
+          onChange={setQuery}
+          placeholder="Search jobs, customer, brand, notes..."
+        />
       </View>
 
       <View style={styles.chipsWrap}>
@@ -167,6 +179,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   chipsWrap: { height: 56, justifyContent: "center" },
+  searchRow: { paddingHorizontal: spacing.lg, paddingBottom: spacing.sm },
   chipsRow: { paddingHorizontal: spacing.lg, gap: spacing.sm, alignItems: "center" },
   filterChip: {
     height: 36,

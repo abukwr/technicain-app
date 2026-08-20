@@ -166,6 +166,41 @@ export function GlassFooter({ children, bottomInset = 0 }: { children: React.Rea
   );
 }
 
+/* ---------------- Search bar ---------------- */
+export function SearchBar({
+  value,
+  onChange,
+  placeholder = "Search",
+  testID,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  placeholder?: string;
+  testID?: string;
+}) {
+  return (
+    <View style={styles.searchWrap}>
+      <Ionicons name="search" size={18} color={colors.onSurfaceMuted} />
+      <TextInput
+        testID={testID}
+        value={value}
+        onChangeText={onChange}
+        placeholder={placeholder}
+        placeholderTextColor={colors.onSurfaceMuted}
+        style={styles.searchInput}
+        autoCapitalize="none"
+        autoCorrect={false}
+        returnKeyType="search"
+      />
+      {value.length > 0 ? (
+        <Pressable testID={`${testID}-clear`} onPress={() => onChange("")} hitSlop={8}>
+          <Ionicons name="close-circle" size={18} color={colors.onSurfaceMuted} />
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
 /* ---------------- Empty / Card ---------------- */
 export function EmptyState({ icon, title, subtitle }: { icon: string; title: string; subtitle?: string }) {
   return (
@@ -207,6 +242,16 @@ export const styles = StyleSheet.create({
     borderRadius: radius.md,
     padding: 3,
   },
+  searchWrap: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    backgroundColor: colors.surfaceTertiary,
+    borderRadius: radius.md,
+    paddingHorizontal: spacing.md,
+    height: 44,
+  },
+  searchInput: { flex: 1, fontSize: font.lg, color: colors.onSurface, paddingVertical: 0 },
   segmentItem: {
     flex: 1,
     height: 40,
