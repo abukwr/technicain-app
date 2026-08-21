@@ -51,6 +51,8 @@ export default function AttendanceDetail() {
   const [loading, setLoading] = useState(true);
   const [markDate, setMarkDate] = useState<string | null>(null);
   const [marking, setMarking] = useState(false);
+  const [removeRec, setRemoveRec] = useState<Rec | null>(null);
+  const [removing, setRemoving] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -89,10 +91,26 @@ export default function AttendanceDetail() {
     }
   };
 
+  const doRemove = async () => {
+    if (!removeRec) return;
+    setRemoving(true);
+    try {
+      await apiJson(`/attendance/${removeRec.id}`, { method: "DELETE" });
+      toast("Attendance removed", "success");
+      setRemoveRec(null);
+      load();
+    } catch (e: any) {
+      toast(e.message || "Failed to remove", "error");
+    } finally {
+      setRemoving(false);
+    }
+  };
+
   const [y, m] = month.split("-").map(Number);
   const daysInMonth = new Date(y, m, 0).getDate();
   const firstWeekday = new Date(y, m - 1, 1).getDay();
   const presentDays = new Set(records.map((r) => Number(r.date.split("-")[2])));
+  const recByDate = new Map(records.map((r) => [r.date, r]));
   const isCurrent = month === new Date().toISOString().slice(0, 7);
   const cells: (number | null)[] = [
     ...Array(firstWeekday).fill(null),
@@ -140,7 +158,7 @@ export default function AttendanceDetail() {
 
           <View style={styles.hintRow}>
             <Ionicons name="hand-left-outline" size={14} color={colors.onSurfaceMuted} />
-            <Text style={styles.hintText}>Tap any past empty day to mark attendance manually.</Text>
+            <Text style={styles.hintText}>Tap a past day to add attendance, or a green day to remove it.</Text>
           </View>
 
           {/* Calendar */}
@@ -154,16 +172,16 @@ export default function AttendanceDetail() {
               {cells.map((c, i) => {
                 if (!c) return <View key={i} style={styles.cell} />;
                 const dateStr = `${month}-${String(c).padStart(2, "0")}`;
-                const present = presentDays.has(c);
+                const rec = recByDate.get(dateStr);
+                const present = !!rec;
                 const isFuture = dateStr > new Date().toISOString().slice(0, 10);
-                const disabled = present || isFuture;
                 return (
                   <Pressable
                     key={i}
                     style={styles.cell}
-                    disabled={disabled}
+                    disabled={isFuture}
                     testID={`calendar-day-${dateStr}`}
-                    onPress={() => setMarkDate(dateStr)}
+                    onPress={() => (present ? setRemoveRec(rec!) : setMarkDate(dateStr))}
                   >
                     <View style={[styles.dayDot, present && styles.dayPresent, isFuture && { opacity: 0.35 }]}>
                       <Text style={[styles.dayText, present && styles.dayTextPresent]}>{c}</Text>
@@ -219,6 +237,29 @@ export default function AttendanceDetail() {
               </Pressable>
               <View style={{ flex: 1 }}>
                 <PrimaryButton title="Mark present" loading={marking} onPress={doManualMark} testID="confirm-mark-button" />
+              </View>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal visible={!!removeRec} transparent animationType="fade" onRequestClose={() => setRemoveRec(null)}>
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalCard} testID="remove-mark-modal">
+            <View style={[styles.modalIcon, { backgroundColor: "#2E1A1A" }]}>
+              <Ionicons name="trash" size={26} color={colors.error} />
+            </View>
+            <Text style={styles.modalTitle}>Remove attendance?</Text>
+            <Text style={styles.modalSub}>
+              Remove {name}&apos;s attendance on{" "}
+              {removeRec ? new Date(removeRec.date + "T00:00:00").toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" }) : ""}.
+            </Text>
+            <View style={styles.modalActions}>
+              <Pressable testID="cancel-remove-button" onPress={() => setRemoveRec(null)} style={styles.modalCancel}>
+                <Text style={styles.modalCancelText}>Cancel</Text>
+              </Pressable>
+              <View style={{ flex: 1 }}>
+                <PrimaryButton title="Remove" variant="danger" loading={removing} onPress={doRemove} testID="confirm-remove-button" />
               </View>
             </View>
           </View>

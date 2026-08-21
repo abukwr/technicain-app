@@ -284,7 +284,7 @@ const styles = StyleSheet.create({
   },
   modalOverlay: { flex: 1, backgroundColor: "rgba(28,28,30,0.5)", alignItems: "center", justifyContent: "center", padding: spacing.xl },
   modalCard: { width: "100%", maxWidth: 380, backgroundColor: colors.surfaceSecondary, borderRadius: radius.lg, padding: spacing.xl, alignItems: "center", gap: spacing.sm },
-  modalIcon: { width: 56, height: 56, borderRadius: 28, backgroundColor: "#F7DED9", alignItems: "center", justifyContent: "center", marginBottom: spacing.xs },
+  modalIcon: { width: 56, height: 56, borderRadius: 28, backgroundColor: "#2E1A1A", alignItems: "center", justifyContent: "center", marginBottom: spacing.xs },
   modalTitle: { fontSize: font.xl, fontWeight: "800", color: colors.onSurface, textAlign: "center" },
   modalSub: { fontSize: font.base, color: colors.onSurfaceMuted, textAlign: "center" },
   modalActions: { flexDirection: "row", alignItems: "center", gap: spacing.md, marginTop: spacing.md, alignSelf: "stretch" },

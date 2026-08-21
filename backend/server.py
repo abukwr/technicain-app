@@ -674,6 +674,15 @@ async def mark_attendance_manual(body: ManualAttendance, master: dict = Depends(
     return doc
 
 
+@api_router.delete("/attendance/{record_id}")
+async def delete_attendance(record_id: str, master: dict = Depends(require_master)):
+    res = await db.attendance.delete_one({"id": record_id})
+    if res.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Attendance record not found")
+    return {"ok": True}
+
+
+
 
 @api_router.get("/attendance/today")
 async def attendance_today(user: dict = Depends(require_technician)):

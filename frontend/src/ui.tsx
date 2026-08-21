@@ -37,7 +37,7 @@ export function PrimaryButton({
 }) {
   const bg =
     variant === "primary" ? colors.brandPrimary : variant === "danger" ? colors.error : colors.surfaceTertiary;
-  const fg = variant === "secondary" ? colors.onSurface : "#FFFFFF";
+  const fg = variant === "secondary" ? colors.onSurface : variant === "danger" ? colors.onError : colors.onBrandPrimary;
   const isDisabled = disabled || loading;
   return (
     <Pressable
@@ -162,7 +162,7 @@ export function Avatar({ name, size = 44 }: { name: string; size?: number }) {
 /* ---------------- Glass footer ---------------- */
 export function GlassFooter({ children, bottomInset = 0 }: { children: React.ReactNode; bottomInset?: number }) {
   return (
-    <BlurView intensity={Platform.OS === "android" ? 0 : 40} tint="light" style={styles.footer}>
+    <BlurView intensity={Platform.OS === "android" ? 0 : 40} tint="dark" style={styles.footer}>
       <View style={[styles.footerInner, { paddingBottom: Math.max(bottomInset, spacing.md) }]}>{children}</View>
     </BlurView>
   );
@@ -323,7 +323,7 @@ export const styles = StyleSheet.create({
     bottom: 0,
     borderTopWidth: 1,
     borderTopColor: colors.border,
-    backgroundColor: Platform.OS === "android" ? colors.surfaceSecondary : "rgba(249,249,248,0.85)",
+    backgroundColor: Platform.OS === "android" ? colors.surfaceSecondary : "rgba(14,17,22,0.85)",
   },
   footerInner: { paddingHorizontal: spacing.lg, paddingTop: spacing.md },
   empty: { alignItems: "center", justifyContent: "center", paddingVertical: spacing["3xl"], gap: spacing.md },

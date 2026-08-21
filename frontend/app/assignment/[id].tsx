@@ -520,7 +520,7 @@ const styles = StyleSheet.create({
     bottom: 0,
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.md,
-    backgroundColor: "rgba(249,249,248,0.96)",
+    backgroundColor: "rgba(14,17,22,0.96)",
     borderTopWidth: 1,
     borderTopColor: colors.border,
   },
