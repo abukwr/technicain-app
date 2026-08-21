@@ -1,6 +1,7 @@
 import React, { useCallback, useState } from "react";
 import {
   ActivityIndicator,
+  Linking,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -50,6 +51,25 @@ function DetailRow({ icon, label, value }: { icon: string; label: string; value:
         {value}
       </Text>
     </View>
+  );
+}
+
+function CallRow({ label, number }: { label: string; number: string }) {
+  const call = () => {
+    const cleaned = number.replace(/[^0-9+]/g, "");
+    Linking.openURL(`tel:${cleaned}`).catch(() => {});
+  };
+  return (
+    <Pressable testID={`call-${number.replace(/[^0-9]/g, "")}`} onPress={call} style={styles.callRow}>
+      <View style={styles.callIcon}>
+        <Ionicons name="call" size={18} color={colors.onBrandPrimary} />
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text style={styles.callLabel}>{label}</Text>
+        <Text style={styles.callNumber}>{number}</Text>
+      </View>
+      <Ionicons name="chevron-forward" size={18} color={colors.brand} />
+    </Pressable>
   );
 }
 
@@ -201,6 +221,14 @@ export default function AssignmentDetail() {
               <DetailRow icon="shield-checkmark-outline" label="Warranty" value={WARRANTY_LABEL[item.warranty_status] || item.warranty_status} />
             ) : null}
             {item.service_charges ? <DetailRow icon="cash-outline" label="Service charges" value={item.service_charges} /> : null}
+          </View>
+        ) : null}
+
+        {(item.customer_phone1 || item.customer_phone2) ? (
+          <View style={styles.block}>
+            <Text style={styles.blockLabel}>Contact customer</Text>
+            {item.customer_phone1 ? <CallRow label="Primary" number={item.customer_phone1} /> : null}
+            {item.customer_phone2 ? <CallRow label="Alternate" number={item.customer_phone2} /> : null}
           </View>
         ) : null}
 
@@ -415,6 +443,20 @@ const styles = StyleSheet.create({
   },
   detailLabel: { fontSize: font.base, color: colors.onSurfaceMuted, fontWeight: "600", width: 120 },
   detailValue: { flex: 1, fontSize: font.base, color: colors.onSurface, fontWeight: "700", textAlign: "right" },
+  callRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+    backgroundColor: colors.surfaceSecondary,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: spacing.md,
+    marginBottom: spacing.sm,
+  },
+  callIcon: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.brandPrimary, alignItems: "center", justifyContent: "center" },
+  callLabel: { fontSize: font.sm, color: colors.onSurfaceMuted, fontWeight: "600" },
+  callNumber: { fontSize: font.lg, fontWeight: "700", color: colors.onSurface, marginTop: 1 },
   assigneeRow: {
     flexDirection: "row",
     alignItems: "center",

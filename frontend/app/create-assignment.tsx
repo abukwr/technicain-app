@@ -46,6 +46,8 @@ export default function CreateAssignment() {
   const [assigneeId, setAssigneeId] = useState<string | null>(null);
   const [photos, setPhotos] = useState<string[]>([]);
   const [customerName, setCustomerName] = useState("");
+  const [phone1, setPhone1] = useState("");
+  const [phone2, setPhone2] = useState("");
   const [brand, setBrand] = useState("");
   const [model, setModel] = useState("");
   const [warranty, setWarranty] = useState("in_warranty");
@@ -76,6 +78,8 @@ export default function CreateAssignment() {
         setAssigneeId(a.assignee_id || null);
         setPhotos(a.photos || []);
         setCustomerName(a.customer_name || "");
+        setPhone1(a.customer_phone1 || "");
+        setPhone2(a.customer_phone2 || "");
         setBrand(a.brand || "");
         setModel(a.model || "");
         setWarranty(a.warranty_status || "in_warranty");
@@ -98,6 +102,8 @@ export default function CreateAssignment() {
         assignee_id: assigneeId,
         photos,
         customer_name: customerName.trim(),
+        customer_phone1: phone1.trim(),
+        customer_phone2: phone2.trim(),
         brand: brand.trim(),
         model: model.trim(),
         warranty_status: warranty,
@@ -140,6 +146,26 @@ export default function CreateAssignment() {
           onChangeText={setCustomerName}
           placeholder="e.g. John Carter"
         />
+        <View style={styles.twoCol}>
+          <Field
+            label="Primary phone"
+            testID="assignment-phone1-input"
+            value={phone1}
+            onChangeText={setPhone1}
+            placeholder="e.g. 98765 43210"
+            keyboardType="phone-pad"
+            containerStyle={{ flex: 1 }}
+          />
+          <Field
+            label="Alternate phone"
+            testID="assignment-phone2-input"
+            value={phone2}
+            onChangeText={setPhone2}
+            placeholder="Optional"
+            keyboardType="phone-pad"
+            containerStyle={{ flex: 1 }}
+          />
+        </View>
         <Field
           label="Description"
           testID="assignment-description-input"

@@ -203,6 +203,8 @@ class AssignmentCreate(BaseModel):
     assignee_id: str
     photos: List[str] = []
     customer_name: Optional[str] = ""
+    customer_phone1: Optional[str] = ""
+    customer_phone2: Optional[str] = ""
     brand: Optional[str] = ""
     model: Optional[str] = ""
     warranty_status: Optional[str] = None  # in_warranty | amc | out_of_warranty
@@ -305,6 +307,8 @@ async def create_assignment(body: AssignmentCreate, master: dict = Depends(requi
         "assignee_id": body.assignee_id,
         "photos": body.photos,
         "customer_name": body.customer_name or "",
+        "customer_phone1": body.customer_phone1 or "",
+        "customer_phone2": body.customer_phone2 or "",
         "brand": body.brand or "",
         "model": body.model or "",
         "warranty_status": body.warranty_status,
@@ -347,6 +351,8 @@ class AssignmentUpdate(BaseModel):
     assignee_id: Optional[str] = None
     photos: Optional[List[str]] = None
     customer_name: Optional[str] = None
+    customer_phone1: Optional[str] = None
+    customer_phone2: Optional[str] = None
     brand: Optional[str] = None
     model: Optional[str] = None
     warranty_status: Optional[str] = None
@@ -377,6 +383,10 @@ async def update_assignment(assignment_id: str, body: AssignmentUpdate, master: 
         updates["photos"] = body.photos
     if body.customer_name is not None:
         updates["customer_name"] = body.customer_name
+    if body.customer_phone1 is not None:
+        updates["customer_phone1"] = body.customer_phone1
+    if body.customer_phone2 is not None:
+        updates["customer_phone2"] = body.customer_phone2
     if body.brand is not None:
         updates["brand"] = body.brand
     if body.model is not None:

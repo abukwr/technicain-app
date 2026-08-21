@@ -18,6 +18,8 @@ export type Assignment = {
   status: string;
   feedback?: any;
   customer_name?: string;
+  customer_phone1?: string;
+  customer_phone2?: string;
   brand?: string;
   model?: string;
   warranty_status?: string | null;
