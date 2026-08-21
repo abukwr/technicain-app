@@ -8,15 +8,14 @@ import {
   Text,
   View,
 } from "react-native";
-import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { apiJson, fileUrl } from "@/src/api";
+import { apiJson } from "@/src/api";
 import { useAuth } from "@/src/auth";
 import { useToast } from "@/src/toast";
-import { Avatar, EmptyState } from "@/src/ui";
+import { Avatar, EmptyState, SelfieThumb } from "@/src/ui";
 import { colors, spacing, font, radius, shadow } from "@/src/theme";
 
 type Record = {
@@ -180,7 +179,7 @@ export default function MasterAttendance() {
                   <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm, paddingTop: spacing.sm }}>
                     {t.records.map((r) => (
                       <View key={r.id} style={styles.dayCard} testID={`attendance-day-${t.technician_id}-${r.date}`}>
-                        <Image source={{ uri: fileUrl(r.selfie_path, token) }} style={styles.daySelfie} contentFit="cover" />
+                        <SelfieThumb path={r.selfie_path} token={token} size={60} rounded={radius.sm} />
                         <Text style={styles.dayNum}>{dayNum(r.date)}</Text>
                         <Text style={styles.dayTime}>{timeOf(r.timestamp)}</Text>
                       </View>

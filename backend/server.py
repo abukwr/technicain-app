@@ -167,6 +167,17 @@ class TechnicianCreate(BaseModel):
     name: str = Field(min_length=1, max_length=120)
 
 
+class TechnicianUpdate(BaseModel):
+    name: Optional[str] = None
+    username: Optional[str] = None
+    password: Optional[str] = None
+
+
+class ManualAttendance(BaseModel):
+    technician_id: str
+    date: Optional[str] = None  # YYYY-MM-DD, defaults to today
+
+
 class BulkDelete(BaseModel):
     ids: List[str]
 
@@ -261,6 +272,36 @@ async def list_technicians(master: dict = Depends(require_master)):
         )
         result.append(pu)
     return result
+
+
+@api_router.put("/technicians/{tech_id}")
+async def update_technician(tech_id: str, body: TechnicianUpdate, master: dict = Depends(require_master)):
+    tech = await db.users.find_one({"id": tech_id, "role": "technician"})
+    if not tech:
+        raise HTTPException(status_code=404, detail="Technician not found")
+    updates = {}
+    if body.name is not None:
+        if not body.name.strip():
+            raise HTTPException(status_code=400, detail="Name cannot be empty")
+        updates["name"] = body.name.strip()
+    if body.username is not None:
+        uname = body.username.strip().lower()
+        if len(uname) < 3:
+            raise HTTPException(status_code=400, detail="Username too short")
+        clash = await db.users.find_one({"username": uname, "id": {"$ne": tech_id}})
+        if clash:
+            raise HTTPException(status_code=409, detail="Username already exists")
+        updates["username"] = uname
+    if body.password:
+        if len(body.password) < 4:
+            raise HTTPException(status_code=400, detail="Password too short")
+        updates["hashed_password"] = hash_password(body.password)
+    if updates:
+        await db.users.update_one({"id": tech_id}, {"$set": updates})
+        if "name" in updates:
+            await db.attendance.update_many({"technician_id": tech_id}, {"$set": {"technician_name": updates["name"]}})
+    updated = await db.users.find_one({"id": tech_id}, {"_id": 0})
+    return public_user(updated)
 
 
 @api_router.post("/technicians/bulk-delete")
@@ -594,6 +635,44 @@ async def mark_attendance(body: AttendanceCreate, user: dict = Depends(require_t
     await db.attendance.insert_one(doc.copy())
     doc.pop("_id", None)
     return doc
+
+
+@api_router.post("/attendance/manual", status_code=201)
+async def mark_attendance_manual(body: ManualAttendance, master: dict = Depends(require_master)):
+    tech = await db.users.find_one({"id": body.technician_id, "role": "technician"})
+    if not tech:
+        raise HTTPException(status_code=404, detail="Technician not found")
+    now = datetime.now(timezone.utc)
+    date = body.date or now.date().isoformat()
+    try:
+        d = datetime.strptime(date, "%Y-%m-%d").date()
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid date")
+    if d > now.date():
+        raise HTTPException(status_code=400, detail="Cannot mark a future date")
+    existing = await db.attendance.find_one({"technician_id": body.technician_id, "date": date})
+    if existing:
+        raise HTTPException(status_code=409, detail="Attendance already marked for this day")
+    doc = {
+        "id": str(uuid.uuid4()),
+        "technician_id": body.technician_id,
+        "technician_name": tech.get("name", tech["username"]),
+        "date": date,
+        "timestamp": now.isoformat(),
+        "selfie_path": "",
+        "latitude": None,
+        "longitude": None,
+        "address": "Marked by admin",
+        "site_id": None,
+        "site_name": None,
+        "manual": True,
+        "marked_by": master["id"],
+        "created_at": now.isoformat(),
+    }
+    await db.attendance.insert_one(doc.copy())
+    doc.pop("_id", None)
+    return doc
+
 
 
 @api_router.get("/attendance/today")

@@ -19,7 +19,7 @@ import { apiJson, uploadPhoto, fileUrl } from "@/src/api";
 import { useAuth } from "@/src/auth";
 import { useToast } from "@/src/toast";
 import { getCurrentLocation, takeSelfie, openSettings } from "@/src/media";
-import { EmptyState } from "@/src/ui";
+import { EmptyState, SelfieThumb } from "@/src/ui";
 import { colors, spacing, font, radius, shadow } from "@/src/theme";
 
 type Record = {
@@ -241,7 +241,7 @@ export default function Attendance() {
           ) : (
             history?.records.map((r) => (
               <View key={r.id} style={styles.recordRow} testID={`attendance-record-${r.date}`}>
-                <Image source={{ uri: fileUrl(r.selfie_path, token) }} style={styles.recordThumb} contentFit="cover" />
+                <SelfieThumb path={r.selfie_path} token={token} size={48} rounded={radius.sm} />
                 <View style={{ flex: 1 }}>
                   <Text style={styles.recordDate}>{dayOf(r.date)}</Text>
                   {r.address ? (

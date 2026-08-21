@@ -10,9 +10,11 @@ import {
   ViewStyle,
 } from "react-native";
 import { BlurView } from "expo-blur";
+import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { Platform } from "react-native";
+import { fileUrl } from "@/src/api";
 import { colors, radius, spacing, font, shadow, STATUS_META, PRIORITY_META } from "@/src/theme";
 
 /* ---------------- Buttons ---------------- */
@@ -197,6 +199,42 @@ export function SearchBar({
           <Ionicons name="close-circle" size={18} color={colors.onSurfaceMuted} />
         </Pressable>
       ) : null}
+    </View>
+  );
+}
+
+/* ---------------- Selfie thumbnail (with manual placeholder) ---------------- */
+export function SelfieThumb({
+  path,
+  token,
+  size = 48,
+  rounded,
+  testID,
+}: {
+  path?: string | null;
+  token: string;
+  size?: number;
+  rounded?: number;
+  testID?: string;
+}) {
+  const br = rounded ?? radius.sm;
+  if (path) {
+    return (
+      <Image
+        testID={testID}
+        source={{ uri: fileUrl(path, token) }}
+        style={{ width: size, height: size, borderRadius: br, backgroundColor: colors.surfaceTertiary }}
+        contentFit="cover"
+        transition={150}
+      />
+    );
+  }
+  return (
+    <View
+      testID={testID}
+      style={{ width: size, height: size, borderRadius: br, backgroundColor: colors.brandTertiary, alignItems: "center", justifyContent: "center" }}
+    >
+      <Ionicons name="shield-checkmark" size={size * 0.42} color={colors.brandPrimary} />
     </View>
   );
 }

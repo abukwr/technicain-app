@@ -99,7 +99,11 @@ export default function Technicians() {
     return (
       <Pressable
         testID={`technician-row-${item.id}`}
-        onPress={() => (selectionMode ? toggleSelect(item.id) : undefined)}
+        onPress={() =>
+          selectionMode
+            ? toggleSelect(item.id)
+            : router.push(`/create-technician?id=${item.id}&name=${encodeURIComponent(item.name)}&username=${encodeURIComponent(item.username)}`)
+        }
         onLongPress={() => enterSelection(item.id)}
         delayLongPress={300}
         style={[styles.row, selected && styles.rowSelected]}

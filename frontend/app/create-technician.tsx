@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { Pressable, StyleSheet, Text, View, Platform } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
+import { useRouter, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { KeyboardAwareScrollView, KeyboardStickyView } from "react-native-keyboard-controller";
 
@@ -14,27 +14,44 @@ export default function CreateTechnician() {
   const router = useRouter();
   const toast = useToast();
   const insets = useSafeAreaInsets();
+  const params = useLocalSearchParams<{ id?: string; name?: string; username?: string }>();
+  const editing = !!params.id;
 
-  const [name, setName] = useState("");
-  const [username, setUsername] = useState("");
+  const [name, setName] = useState((params.name as string) || "");
+  const [username, setUsername] = useState((params.username as string) || "");
   const [password, setPassword] = useState("");
   const [saving, setSaving] = useState(false);
 
   const onSave = async () => {
-    if (!name.trim() || !username.trim() || password.length < 4) {
-      toast("Fill all fields (password min 4 chars)", "error");
+    if (!name.trim() || !username.trim()) {
+      toast("Enter name and username", "error");
+      return;
+    }
+    if (!editing && password.length < 4) {
+      toast("Password must be at least 4 characters", "error");
+      return;
+    }
+    if (editing && password.length > 0 && password.length < 4) {
+      toast("Password must be at least 4 characters", "error");
       return;
     }
     setSaving(true);
     try {
-      await apiJson("/technicians", {
-        method: "POST",
-        body: JSON.stringify({ name: name.trim(), username: username.trim().toLowerCase(), password }),
-      });
-      toast("Technician created", "success");
+      if (editing) {
+        const payload: any = { name: name.trim(), username: username.trim().toLowerCase() };
+        if (password.length > 0) payload.password = password;
+        await apiJson(`/technicians/${params.id}`, { method: "PUT", body: JSON.stringify(payload) });
+        toast("Technician updated", "success");
+      } else {
+        await apiJson("/technicians", {
+          method: "POST",
+          body: JSON.stringify({ name: name.trim(), username: username.trim().toLowerCase(), password }),
+        });
+        toast("Technician created", "success");
+      }
       router.back();
     } catch (e: any) {
-      toast(e.message || "Failed to create", "error");
+      toast(e.message || "Failed to save", "error");
     } finally {
       setSaving(false);
     }
@@ -43,7 +60,7 @@ export default function CreateTechnician() {
   return (
     <View style={styles.container}>
       <View style={[styles.header, { paddingTop: insets.top + spacing.sm }]}>
-        <Text style={styles.title}>New Technician</Text>
+        <Text style={styles.title}>{editing ? "Edit Technician" : "New Technician"}</Text>
         <Pressable testID="close-button" onPress={() => router.back()} hitSlop={10} style={styles.close}>
           <Ionicons name="close" size={22} color={colors.onSurfaceTertiary} />
         </Pressable>
@@ -71,19 +88,19 @@ export default function CreateTechnician() {
           placeholder="e.g. sarah"
         />
         <Field
-          label="Password"
-          hint="Share this with the technician so they can log in."
+          label={editing ? "New password" : "Password"}
+          hint={editing ? "Leave blank to keep the current password." : "Share this with the technician so they can log in."}
           testID="tech-password-input"
           value={password}
           onChangeText={setPassword}
           secureTextEntry
-          placeholder="Minimum 4 characters"
+          placeholder={editing ? "Leave blank to keep" : "Minimum 4 characters"}
         />
       </KeyboardAwareScrollView>
 
       <KeyboardStickyView offset={{ closed: 0, opened: 0 }}>
         <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, spacing.md) }]}>
-          <PrimaryButton title="Create technician" onPress={onSave} loading={saving} testID="save-technician-button" />
+          <PrimaryButton title={editing ? "Save changes" : "Create technician"} onPress={onSave} loading={saving} testID="save-technician-button" />
         </View>
       </KeyboardStickyView>
     </View>

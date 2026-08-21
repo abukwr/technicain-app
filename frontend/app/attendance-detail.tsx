@@ -1,14 +1,13 @@
 import React, { useCallback, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { Image } from "expo-image";
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter, useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { apiJson, fileUrl } from "@/src/api";
+import { apiJson } from "@/src/api";
 import { useAuth } from "@/src/auth";
 import { useToast } from "@/src/toast";
-import { Avatar, EmptyState } from "@/src/ui";
+import { EmptyState, SelfieThumb, PrimaryButton } from "@/src/ui";
 import { colors, spacing, font, radius, shadow } from "@/src/theme";
 
 type Rec = {
@@ -50,6 +49,8 @@ export default function AttendanceDetail() {
   const [records, setRecords] = useState<Rec[]>([]);
   const [name, setName] = useState((params.name as string) || "Technician");
   const [loading, setLoading] = useState(true);
+  const [markDate, setMarkDate] = useState<string | null>(null);
+  const [marking, setMarking] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -69,6 +70,24 @@ export default function AttendanceDetail() {
       load();
     }, [load])
   );
+
+  const doManualMark = async () => {
+    if (!markDate) return;
+    setMarking(true);
+    try {
+      await apiJson("/attendance/manual", {
+        method: "POST",
+        body: JSON.stringify({ technician_id: techId, date: markDate }),
+      });
+      toast("Attendance marked", "success");
+      setMarkDate(null);
+      load();
+    } catch (e: any) {
+      toast(e.message || "Failed to mark", "error");
+    } finally {
+      setMarking(false);
+    }
+  };
 
   const [y, m] = month.split("-").map(Number);
   const daysInMonth = new Date(y, m, 0).getDate();
@@ -119,6 +138,11 @@ export default function AttendanceDetail() {
             <Text style={styles.summaryText}>{presentDays.size} day{presentDays.size === 1 ? "" : "s"} present</Text>
           </View>
 
+          <View style={styles.hintRow}>
+            <Ionicons name="hand-left-outline" size={14} color={colors.onSurfaceMuted} />
+            <Text style={styles.hintText}>Tap any past empty day to mark attendance manually.</Text>
+          </View>
+
           {/* Calendar */}
           <View style={styles.calendar} testID="attendance-calendar">
             <View style={styles.weekRow}>
@@ -127,15 +151,26 @@ export default function AttendanceDetail() {
               ))}
             </View>
             <View style={styles.grid}>
-              {cells.map((c, i) => (
-                <View key={i} style={styles.cell}>
-                  {c ? (
-                    <View style={[styles.dayDot, presentDays.has(c) && styles.dayPresent]}>
-                      <Text style={[styles.dayText, presentDays.has(c) && styles.dayTextPresent]}>{c}</Text>
+              {cells.map((c, i) => {
+                if (!c) return <View key={i} style={styles.cell} />;
+                const dateStr = `${month}-${String(c).padStart(2, "0")}`;
+                const present = presentDays.has(c);
+                const isFuture = dateStr > new Date().toISOString().slice(0, 10);
+                const disabled = present || isFuture;
+                return (
+                  <Pressable
+                    key={i}
+                    style={styles.cell}
+                    disabled={disabled}
+                    testID={`calendar-day-${dateStr}`}
+                    onPress={() => setMarkDate(dateStr)}
+                  >
+                    <View style={[styles.dayDot, present && styles.dayPresent, isFuture && { opacity: 0.35 }]}>
+                      <Text style={[styles.dayText, present && styles.dayTextPresent]}>{c}</Text>
                     </View>
-                  ) : null}
-                </View>
-              ))}
+                  </Pressable>
+                );
+              })}
             </View>
           </View>
 
@@ -146,7 +181,7 @@ export default function AttendanceDetail() {
           ) : (
             records.map((r) => (
               <View key={r.id} style={styles.recRow} testID={`detail-record-${r.date}`}>
-                <Image source={{ uri: fileUrl(r.selfie_path, token) }} style={styles.recThumb} contentFit="cover" />
+                <SelfieThumb path={r.selfie_path} token={token} size={48} rounded={radius.sm} />
                 <View style={{ flex: 1 }}>
                   <Text style={styles.recDate}>{dayLabel(r.date)}</Text>
                   {r.site_name ? (
@@ -166,6 +201,29 @@ export default function AttendanceDetail() {
           )}
         </ScrollView>
       )}
+
+      <Modal visible={!!markDate} transparent animationType="fade" onRequestClose={() => setMarkDate(null)}>
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalCard} testID="manual-mark-modal">
+            <View style={styles.modalIcon}>
+              <Ionicons name="checkmark-done" size={26} color={colors.brandPrimary} />
+            </View>
+            <Text style={styles.modalTitle}>Mark attendance?</Text>
+            <Text style={styles.modalSub}>
+              Mark {name} present on{" "}
+              {markDate ? new Date(markDate + "T00:00:00").toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" }) : ""}.
+            </Text>
+            <View style={styles.modalActions}>
+              <Pressable testID="cancel-mark-button" onPress={() => setMarkDate(null)} style={styles.modalCancel}>
+                <Text style={styles.modalCancelText}>Cancel</Text>
+              </Pressable>
+              <View style={{ flex: 1 }}>
+                <PrimaryButton title="Mark present" loading={marking} onPress={doManualMark} testID="confirm-mark-button" />
+              </View>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -182,6 +240,8 @@ const styles = StyleSheet.create({
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
   summaryRow: { flexDirection: "row", alignItems: "center", gap: spacing.sm, backgroundColor: colors.surfaceTertiary, padding: spacing.md, borderRadius: radius.md },
   summaryText: { fontSize: font.base, fontWeight: "700", color: colors.onSurfaceTertiary },
+  hintRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+  hintText: { fontSize: font.sm, color: colors.onSurfaceMuted },
   calendar: { backgroundColor: colors.surfaceSecondary, borderRadius: radius.lg, padding: spacing.md, borderWidth: 1, borderColor: colors.border, ...shadow.card },
   weekRow: { flexDirection: "row" },
   weekLabel: { flex: 1, textAlign: "center", fontSize: font.sm, fontWeight: "700", color: colors.onSurfaceMuted, marginBottom: spacing.sm },
@@ -200,4 +260,12 @@ const styles = StyleSheet.create({
   siteText: { fontSize: font.sm, color: colors.brand, fontWeight: "600" },
   timePill: { backgroundColor: colors.brandTertiary, paddingHorizontal: spacing.md, paddingVertical: 6, borderRadius: radius.pill },
   timePillText: { fontSize: font.sm, fontWeight: "700", color: colors.brandPrimary },
+  modalOverlay: { flex: 1, backgroundColor: "rgba(28,28,30,0.5)", alignItems: "center", justifyContent: "center", padding: spacing.xl },
+  modalCard: { width: "100%", maxWidth: 380, backgroundColor: colors.surfaceSecondary, borderRadius: radius.lg, padding: spacing.xl, alignItems: "center", gap: spacing.sm },
+  modalIcon: { width: 56, height: 56, borderRadius: 28, backgroundColor: colors.brandTertiary, alignItems: "center", justifyContent: "center", marginBottom: spacing.xs },
+  modalTitle: { fontSize: font.xl, fontWeight: "800", color: colors.onSurface, textAlign: "center" },
+  modalSub: { fontSize: font.base, color: colors.onSurfaceMuted, textAlign: "center" },
+  modalActions: { flexDirection: "row", alignItems: "center", gap: spacing.md, marginTop: spacing.md, alignSelf: "stretch" },
+  modalCancel: { height: 52, paddingHorizontal: spacing.xl, borderRadius: radius.md, backgroundColor: colors.surfaceTertiary, alignItems: "center", justifyContent: "center" },
+  modalCancelText: { fontSize: font.lg, fontWeight: "700", color: colors.onSurface },
 });
